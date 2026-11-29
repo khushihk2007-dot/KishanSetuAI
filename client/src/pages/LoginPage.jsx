@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   LogIn, 
   UserPlus, 
@@ -7,23 +8,80 @@ import {
   Lock, 
   ArrowRight,
   Sparkles,
-  Info
+  Info,
+  CheckCircle2,
+  RefreshCw,
+  MapPin,
+  Tractor
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useFarmer } from '../context/FarmerContext.jsx';
 
-export function LoginPage() {
+export default function LoginPage() {
+  const navigate = useNavigate();
+  const { farmer, loadDemoProfile, updateProfile } = useFarmer();
   const [activeTab, setActiveTab] = useState('login'); // 'login' | 'register'
-  const [phone, setPhone] = useState('');
+  
+  // Registration form fields
+  const [fullName, setFullName] = useState(farmer?.full_name || '');
+  const [phone, setPhone] = useState(farmer?.phone || '');
+  const [state, setState] = useState(farmer?.state || 'Karnataka');
+  const [district, setDistrict] = useState(farmer?.district || 'Belagavi');
+  const [landSize, setLandSize] = useState(farmer?.farm?.land_size || 3.5);
+  const [loading, setLoading] = useState(false);
+  const [statusMsg, setStatusMsg] = useState(null);
+
+  const handleQuickDemo = async () => {
+    setLoading(true);
+    setStatusMsg(null);
+    try {
+      await loadDemoProfile();
+      setStatusMsg('Demo profile (Ramesh Patil) loaded successfully!');
+      setTimeout(() => {
+        navigate('/dashboard');
+      }, 700);
+    } catch (err) {
+      setStatusMsg(`Failed: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!phone || phone.trim().length < 10) {
+      alert('Please enter a valid 10-digit mobile number');
+      return;
+    }
+    setLoading(true);
+    setStatusMsg(null);
+    try {
+      await updateProfile({
+        fullName: fullName || (activeTab === 'login' ? (farmer?.full_name || 'Farmer') : 'Farmer Member'),
+        phone: phone.trim(),
+        state,
+        district,
+        landSize: Number(landSize) || 2.5,
+      });
+      setStatusMsg('Profile synchronized with Supabase!');
+      setTimeout(() => {
+        navigate('/dashboard');
+      }, 700);
+    } catch (err) {
+      setStatusMsg(`Error: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <div className="max-w-md mx-auto py-8 sm:py-12 space-y-6">
+    <div className="max-w-md mx-auto py-6 sm:py-10 space-y-6">
       
       {/* Header */}
       <div className="text-center space-y-2">
         <div className="w-12 h-12 rounded-2xl bg-kisan-green-100 text-kisan-green-800 flex items-center justify-center mx-auto shadow-2xs">
           <LogIn className="w-6 h-6" />
         </div>
-        <h1 className="text-2xl font-extrabold text-stone-900 tracking-tight">
+        <h1 className="text-2xl font-black text-stone-900 tracking-tight">
           {activeTab === 'login' ? 'Farmer Sign In' : 'Farmer Registration'}
         </h1>
         <p className="text-xs sm:text-sm text-stone-500">
@@ -31,9 +89,51 @@ export function LoginPage() {
         </p>
       </div>
 
+      {/* Active Session Card if already loaded */}
+      {farmer && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-1.5 font-bold text-emerald-900">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Active Profile: {farmer.full_name}</span>
+            </div>
+            <p className="text-emerald-700">
+              {farmer.district}, {farmer.state} • {farmer.farm?.land_size || 0} acres
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-xs hover:bg-emerald-800 transition shadow-2xs"
+          >
+            Go to App
+          </button>
+        </div>
+      )}
+
       {/* Auth Card */}
-      <div className="bg-white rounded-2xl border border-stone-200/90 p-6 sm:p-8 shadow-sm space-y-6">
+      <div className="bg-white rounded-3xl border border-stone-200/90 p-6 sm:p-8 shadow-xs space-y-5">
         
+        {/* Quick Demo Button for Hackathon Judges */}
+        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-kisan-green-50 to-amber-50 border border-kisan-green-200 text-xs space-y-2">
+          <div className="flex items-center gap-1.5 font-bold text-kisan-green-950">
+            <Sparkles className="w-4 h-4 text-kisan-amber-600" />
+            <span>1-Click Hackathon Evaluator Profile</span>
+          </div>
+          <p className="text-stone-600 text-[11px] leading-relaxed">
+            Instantly load standard farmer test profile (Ramesh Patil • Karnataka • 3.5 acres • Sugarcane & Maize).
+          </p>
+          <button
+            type="button"
+            onClick={handleQuickDemo}
+            disabled={loading}
+            className="w-full py-2.5 px-3 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-xs shadow-2xs transition flex items-center justify-center gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Load Demo Farmer Profile</span>
+          </button>
+        </div>
+
         {/* Tab Toggle */}
         <div className="grid grid-cols-2 p-1 bg-stone-100 rounded-xl text-xs font-bold text-stone-600">
           <button
@@ -45,7 +145,7 @@ export function LoginPage() {
                 : 'hover:text-stone-900'
             }`}
           >
-            Sign In
+            Sign In with Phone
           </button>
           <button
             type="button"
@@ -56,12 +156,12 @@ export function LoginPage() {
                 : 'hover:text-stone-900'
             }`}
           >
-            Register
+            Register New Farmer
           </button>
         </div>
 
         {/* Form */}
-        <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {activeTab === 'register' && (
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1.5">
@@ -69,7 +169,10 @@ export function LoginPage() {
               </label>
               <input
                 type="text"
-                placeholder="e.g. Ramesh Kumar"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="e.g. Ramesh Patil"
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600 focus:ring-2 focus:ring-kisan-green-600/10 transition"
               />
             </div>
@@ -85,39 +188,85 @@ export function LoginPage() {
               </span>
               <input
                 type="tel"
+                required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="98765 43210"
+                placeholder="9876543210"
+                maxLength={10}
                 className="w-full pl-12 pr-3.5 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600 focus:ring-2 focus:ring-kisan-green-600/10 transition"
               />
             </div>
           </div>
 
+          {activeTab === 'register' && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                    State
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={state}
+                    onChange={(e) => setState(e.target.value)}
+                    placeholder="Karnataka"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                    District
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    placeholder="Belagavi"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                  Cultivable Landholding (Acres)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  required
+                  value={landSize}
+                  onChange={(e) => setLandSize(e.target.value)}
+                  placeholder="3.5"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
+                />
+              </div>
+            </>
+          )}
+
+          {statusMsg && (
+            <p className="text-xs font-semibold text-kisan-green-800 bg-kisan-green-50 p-2.5 rounded-xl border border-kisan-green-200">
+              {statusMsg}
+            </p>
+          )}
+
           {/* Action Button */}
-          <Link
-            to="/dashboard"
+          <button
+            type="submit"
+            disabled={loading}
             className="w-full py-3 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-sm shadow-md shadow-kisan-green-700/20 transition flex items-center justify-center gap-2 group"
           >
-            <span>{activeTab === 'login' ? 'Continue with Mobile' : 'Create Farmer Account'}</span>
+            <span>{activeTab === 'login' ? 'Continue to Dashboard' : 'Save & Register Profile'}</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-          </Link>
+          </button>
         </form>
 
-        {/* Phase 4 Integration Note */}
-        <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-500 space-y-1">
-          <div className="flex items-center gap-1.5 font-bold text-stone-700 text-[11px]">
-            <Info className="w-3.5 h-3.5 text-kisan-amber-600" />
-            Supabase Auth Connection
-          </div>
-          <p className="text-[11px] leading-relaxed">
-            Real SMS / OTP authentication and shared profile database creation connects in <strong>Phase 4</strong>. Clicking continue currently navigates directly to the dashboard prototype.
-          </p>
-        </div>
-
         {/* Security Assurance */}
-        <div className="flex items-center justify-center gap-1.5 text-[11px] text-stone-400 font-medium">
+        <div className="flex items-center justify-center gap-1.5 text-[11px] text-stone-400 font-medium pt-2">
           <ShieldCheck className="w-3.5 h-3.5 text-kisan-green-600" />
-          <span>Secured with Supabase Row Level Security</span>
+          <span>Secured with Supabase Database</span>
         </div>
 
       </div>
@@ -125,5 +274,3 @@ export function LoginPage() {
     </div>
   );
 }
-
-export default LoginPage;

@@ -17,8 +17,10 @@ import {
 } from 'lucide-react';
 import { VoiceAssistantPanel } from '../components/voice/VoiceAssistantPanel.jsx';
 import { fetchHealth, fetchDbHealth } from '../services/api.js';
+import { useFarmer } from '../context/FarmerContext.jsx';
 
 export default function DashboardPage() {
+  const { farmer } = useFarmer();
   const [dbState, setDbState] = useState({ configured: false, connected: false, message: 'Checking...' });
 
   useEffect(() => {
@@ -46,10 +48,16 @@ export default function DashboardPage() {
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Namaste, Farmer Friend
+            {farmer?.full_name ? `Namaste, ${farmer.full_name}` : 'Namaste, Farmer Friend'}
           </h1>
           <p className="text-sm sm:text-base text-kisan-green-100 font-normal leading-relaxed">
-            Welcome to your integrated agricultural assistant. Discover eligible government subsidies, fill applications with your voice, and record farm finances with exact arithmetic.
+            {farmer ? (
+              <span>
+                Managing <strong>{farmer.farm?.farm_name || 'Main Farm'}</strong> ({farmer.farm?.land_size || 3.5} {farmer.farm?.land_unit || 'acres'}) in {farmer.district}, {farmer.state}. Discover eligible government subsidies, draft applications with your voice, and track farm profits with exact arithmetic.
+              </span>
+            ) : (
+              'Welcome to your integrated agricultural assistant. Discover eligible government subsidies, fill applications with your voice, and record farm finances with exact arithmetic.'
+            )}
           </p>
         </div>
       </div>

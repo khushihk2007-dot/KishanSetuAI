@@ -4,6 +4,10 @@ import helmet from 'helmet';
 import dotenv from 'dotenv';
 import healthRoutes from './src/routes/healthRoutes.js';
 import assistantRoutes from './src/routes/assistantRoutes.js';
+import schemeRoutes from './src/routes/schemeRoutes.js';
+import farmerRoutes from './src/routes/farmerRoutes.js';
+import applicationRoutes from './src/routes/applicationRoutes.js';
+import financeRoutes from './src/routes/financeRoutes.js';
 import { errorHandler } from './src/middleware/errorHandler.js';
 
 dotenv.config();
@@ -37,6 +41,10 @@ if (process.env.NODE_ENV === 'development') {
 // API Routes
 app.use('/api/health', healthRoutes);
 app.use('/api/assistant', assistantRoutes);
+app.use('/api/schemes', schemeRoutes);
+app.use('/api/farmer', farmerRoutes);
+app.use('/api/applications', applicationRoutes);
+app.use('/api/finance', financeRoutes);
 
 // Root Fallback Route
 app.get('/', (req, res) => {
@@ -50,6 +58,7 @@ app.get('/', (req, res) => {
       servicesHealth: '/api/health/services',
       assistantChat: '/api/assistant/chat',
       assistantStatus: '/api/assistant/status',
+      schemes: '/api/schemes',
     },
   });
 });

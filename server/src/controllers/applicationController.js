@@ -1,0 +1,227 @@
+import { supabase, isConfigured } from '../config/supabase.js';
+
+/**
+ * Helper to generate transparent simulated reference number
+ * format: KS-SIM-YYYYMMDD-XXXX
+ */
+function generateReferenceNumber() {
+  const now = new Date();
+  const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `KS-SIM-${dateStr}-${rand}`;
+}
+
+/**
+ * GET /api/applications
+ * Returns applications for the given farmer or all recent applications
+ */
+export async function getApplications(req, res, next) {
+  try {
+    if (!isConfigured || !supabase) {
+      return res.status(503).json({
+        success: false,
+        error: { message: 'Database service is currently unconfigured.' },
+      });
+    }
+
+    const { farmer_id } = req.query;
+
+    let query = supabase
+      .from('applications')
+      .select('*, government_schemes(scheme_name, category, department, benefits, required_documents), farmers(full_name, phone, state, district)')
+      .order('created_at', { ascending: false });
+
+    if (farmer_id) {
+      query = query.eq('farmer_id', farmer_id);
+    }
+
+    const { data: applications, error } = await query;
+
+    if (error) {
+      throw error;
+    }
+
+    // Calculate status breakdown counters
+    const counts = {
+      drafts: 0,
+      awaitingApproval: 0,
+      demoSubmitted: 0,
+      approved: 0,
+      total: (applications || []).length,
+    };
+
+    (applications || []).forEach((app) => {
+      const status = app.application_status;
+      if (status === 'Draft') counts.drafts += 1;
+      else if (status === 'Awaiting Farmer Approval') counts.awaitingApproval += 1;
+      else if (status === 'Demo Submitted') counts.demoSubmitted += 1;
+      else if (status === 'Approved for Demo Submission') counts.approved += 1;
+    });
+
+    res.json({
+      success: true,
+      counts,
+      data: applications || [],
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/applications
+ * Initiates a new application draft for a scheme
+ */
+export async function createApplicationDraft(req, res, next) {
+  try {
+    if (!isConfigured || !supabase) {
+      return res.status(503).json({
+        success: false,
+        error: { message: 'Database service is currently unconfigured.' },
+      });
+    }
+
+    let { farmerId, schemeId, applicationData = {}, initialStatus = 'Draft' } = req.body;
+
+    if (!schemeId) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'schemeId is required to start an application draft.' },
+      });
+    }
+
+    // If farmerId not provided, look up the latest registered farmer
+    if (!farmerId) {
+      const { data: latestFarmer } = await supabase
+        .from('farmers')
+        .select('id, full_name, state, district, farms(*)')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (latestFarmer) {
+        farmerId = latestFarmer.id;
+        // Pre-fill application data from farmer profile if not provided
+        if (Object.keys(applicationData).length === 0) {
+          const farm = latestFarmer.farms?.[0] || {};
+          applicationData = {
+            applicantName: latestFarmer.full_name,
+            state: latestFarmer.state,
+            district: latestFarmer.district,
+            landSizeAcres: farm.land_size || 3.5,
+            irrigationType: farm.irrigation_type || 'Borewell',
+            cropsCultivated: farm.crops || [],
+            draftedVia: 'KisanSetu Voice Assistant',
+          };
+        }
+      } else {
+        return res.status(400).json({
+          success: false,
+          error: { message: 'No registered farmer found. Please register or seed demo farmer first.' },
+        });
+      }
+    }
+
+    const referenceNumber = generateReferenceNumber();
+
+    const { data: application, error } = await supabase
+      .from('applications')
+      .insert({
+        farmer_id: farmerId,
+        scheme_id: schemeId,
+        application_data: applicationData,
+        application_status: initialStatus,
+        reference_number: referenceNumber,
+      })
+      .select('*, government_schemes(scheme_name, category, department)')
+      .single();
+
+    if (error) {
+      throw error;
+    }
+
+    res.status(201).json({
+      success: true,
+      message: 'Scheme application draft created successfully.',
+      data: application,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * PATCH /api/applications/:id/status
+ * Updates application status (e.g. farmer approval, demo submission)
+ */
+export async function updateApplicationStatus(req, res, next) {
+  try {
+    if (!isConfigured || !supabase) {
+      return res.status(503).json({
+        success: false,
+        error: { message: 'Database service is currently unconfigured.' },
+      });
+    }
+
+    const { id } = req.params;
+    const { status, additionalData } = req.body;
+
+    const allowedStatuses = [
+      'Draft',
+      'Awaiting Farmer Approval',
+      'Approved for Demo Submission',
+      'Demo Submitted',
+      'Rejected',
+    ];
+
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        error: { message: `Invalid status '${status}'. Must be one of: ${allowedStatuses.join(', ')}` },
+      });
+    }
+
+    // Fetch existing application
+    const { data: existing, error: fetchErr } = await supabase
+      .from('applications')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (fetchErr || !existing) {
+      return res.status(404).json({
+        success: false,
+        error: { message: `Application '${id}' not found.` },
+      });
+    }
+
+    const updatedData = {
+      ...(existing.application_data || {}),
+      ...(additionalData || {}),
+      lastStatusChange: new Date().toISOString(),
+    };
+
+    const { data: updated, error: updateErr } = await supabase
+      .from('applications')
+      .update({
+        application_status: status,
+        application_data: updatedData,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id)
+      .select('*, government_schemes(scheme_name, category, department)')
+      .single();
+
+    if (updateErr) {
+      throw updateErr;
+    }
+
+    res.json({
+      success: true,
+      message: `Application status transitioned to '${status}'.`,
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+}

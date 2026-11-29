@@ -66,3 +66,141 @@ export async function sendAssistantMessage({ message, conversationHistory = [], 
 export async function fetchAssistantStatus() {
   return apiRequest('/api/assistant/status');
 }
+
+/**
+ * Fetch verified government schemes from Supabase backend
+ * @param {Object} [params]
+ * @param {string} [params.category]
+ * @param {string} [params.search]
+ * @param {string} [params.farmer_id]
+ */
+export async function fetchSchemes(params = {}) {
+  const query = new URLSearchParams();
+  if (params.category && params.category !== 'All Categories') {
+    query.set('category', params.category);
+  }
+  if (params.search) {
+    query.set('search', params.search);
+  }
+  if (params.farmer_id) {
+    query.set('farmer_id', params.farmer_id);
+  }
+  const queryString = query.toString() ? `?${query.toString()}` : '';
+  return apiRequest(`/api/schemes${queryString}`);
+}
+
+/**
+ * Fetch single scheme details by UUID
+ * @param {string} id
+ */
+export async function fetchSchemeById(id) {
+  return apiRequest(`/api/schemes/${id}`);
+}
+
+/**
+ * Deterministically check farmer eligibility for a scheme
+ * @param {string} id
+ * @param {Object} farmerData
+ */
+export async function checkSchemeEligibility(id, farmerData) {
+  return apiRequest(`/api/schemes/${id}/check-eligibility`, {
+    method: 'POST',
+    body: JSON.stringify(farmerData),
+  });
+}
+
+/**
+ * Fetch active farmer profile
+ * @param {Object} [params]
+ */
+export async function fetchFarmerProfile(params = {}) {
+  const query = new URLSearchParams();
+  if (params.id) query.set('id', params.id);
+  if (params.phone) query.set('phone', params.phone);
+  const qStr = query.toString() ? `?${query.toString()}` : '';
+  return apiRequest(`/api/farmer/profile${qStr}`);
+}
+
+/**
+ * Save or update farmer profile & farm details
+ * @param {Object} data
+ */
+export async function saveFarmerProfile(data) {
+  return apiRequest('/api/farmer/profile', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Seed or reset demo farmer (Ramesh Patil)
+ */
+export async function seedDemoFarmer() {
+  return apiRequest('/api/farmer/demo', {
+    method: 'POST',
+  });
+}
+
+/**
+ * Fetch applications list
+ * @param {string} [farmerId]
+ */
+export async function fetchApplications(farmerId) {
+  const query = farmerId ? `?farmer_id=${farmerId}` : '';
+  return apiRequest(`/api/applications${query}`);
+}
+
+/**
+ * Create a new application draft for a scheme
+ * @param {Object} data
+ */
+export async function createApplicationDraft(data) {
+  return apiRequest('/api/applications', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Transition application status (e.g. farmer approval, demo submission)
+ * @param {string} id
+ * @param {string} status
+ * @param {Object} [additionalData]
+ */
+export async function updateApplicationStatus(id, status, additionalData = {}) {
+  return apiRequest(`/api/applications/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status, additionalData }),
+  });
+}
+
+/**
+ * Fetch finance summary and transactions
+ * @param {string} [farmerId]
+ */
+export async function fetchFinanceSummary(farmerId) {
+  const query = farmerId ? `?farmer_id=${farmerId}` : '';
+  return apiRequest(`/api/finance/summary${query}`);
+}
+
+/**
+ * Add a transaction to the farm ledger
+ * @param {Object} data
+ */
+export async function createTransaction(data) {
+  return apiRequest('/api/finance/transactions', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Reset or seed demo finance transactions
+ * @param {string} [farmerId]
+ */
+export async function seedDemoFinance(farmerId) {
+  return apiRequest('/api/finance/seed-demo', {
+    method: 'POST',
+    body: JSON.stringify({ farmerId }),
+  });
+}

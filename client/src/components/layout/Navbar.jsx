@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
+import { useFarmer } from '../../context/FarmerContext.jsx';
 import { 
   Sprout, 
   ScrollText, 
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
 ];
 
 export function Navbar() {
+  const { farmer } = useFarmer();
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const location = useLocation();
   const isLandingPage = location.pathname === '/';
@@ -132,18 +134,22 @@ export function Navbar() {
               <span>Voice Ready</span>
             </Link>
 
-            {/* Farmer Profile Area Placeholder */}
+            {/* Farmer Profile Badge */}
             <Link
-              to="/login"
-              className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border border-stone-200/80 hover:bg-stone-50 transition"
-              title="Farmer Profile & Login"
+              to="/farm"
+              className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-xl border border-stone-200/80 hover:border-kisan-green-300 hover:bg-stone-50 transition"
+              title="Farmer Profile & Farm Settings"
             >
-              <div className="w-7 h-7 rounded-full bg-stone-200 flex items-center justify-center text-stone-700 text-xs font-bold">
-                <User className="w-4 h-4 text-stone-600" />
+              <div className="w-7 h-7 rounded-full bg-kisan-green-100 border border-kisan-green-300 flex items-center justify-center text-kisan-green-800 text-xs font-black">
+                {farmer?.full_name ? farmer.full_name[0] : <User className="w-4 h-4 text-stone-600" />}
               </div>
               <div className="text-left hidden md:block">
-                <p className="text-xs font-bold text-stone-800 leading-tight">Farmer Profile</p>
-                <p className="text-[10px] text-stone-500 leading-tight">Sign In / Register</p>
+                <p className="text-xs font-bold text-stone-900 leading-tight">
+                  {farmer?.full_name || 'Farmer Profile'}
+                </p>
+                <p className="text-[10px] text-stone-500 leading-tight">
+                  {farmer ? `${farmer.district || farmer.state} • ${farmer.farm?.land_size || 0} ac` : 'Sign In / Register'}
+                </p>
               </div>
             </Link>
 
