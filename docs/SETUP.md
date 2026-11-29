@@ -91,6 +91,7 @@ SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
 
 # Google Gemini API
 GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-2.0-flash
 ```
 
 ### Frontend (`client/.env`)
@@ -198,6 +199,30 @@ The database health check strictly distinguishes between **credential presence**
 curl http://localhost:5001/api/health/services
 ```
 Provides a consolidated snapshot of the server, database connectivity, and AI configuration readiness.
+
+### 4. AI Assistant Endpoints
+#### Check Assistant Status:
+```bash
+curl http://localhost:5001/api/assistant/status
+```
+**Expected Response (200 OK):**
+```json
+{
+  "service": "KisanSetu AI Assistant",
+  "configured": false,
+  "model": "gemini-2.0-flash",
+  "activeLanguage": "en-IN",
+  "supportedLanguages": ["en-IN"],
+  "upcomingLanguages": ["kn-IN", "hi-IN"]
+}
+```
+
+#### Send Assistant Query:
+```bash
+curl -X POST http://localhost:5001/api/assistant/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "What subsidies are available for drip irrigation?", "conversationHistory": [], "language": "en-IN"}'
+```
 
 ---
 

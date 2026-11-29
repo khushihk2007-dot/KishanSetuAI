@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
 import healthRoutes from './src/routes/healthRoutes.js';
+import assistantRoutes from './src/routes/assistantRoutes.js';
 import { errorHandler } from './src/middleware/errorHandler.js';
 
 dotenv.config();
@@ -35,6 +36,7 @@ if (process.env.NODE_ENV === 'development') {
 
 // API Routes
 app.use('/api/health', healthRoutes);
+app.use('/api/assistant', assistantRoutes);
 
 // Root Fallback Route
 app.get('/', (req, res) => {
@@ -46,6 +48,8 @@ app.get('/', (req, res) => {
       health: '/api/health',
       databaseHealth: '/api/health/db',
       servicesHealth: '/api/health/services',
+      assistantChat: '/api/assistant/chat',
+      assistantStatus: '/api/assistant/status',
     },
   });
 });

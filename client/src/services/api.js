@@ -41,3 +41,28 @@ export async function fetchHealth() {
 export async function fetchDbHealth() {
   return apiRequest('/api/health/db');
 }
+
+/**
+ * Send message to KisanSetu AI Voice/Text Assistant
+ * @param {Object} payload
+ * @param {string} payload.message - The farmer's spoken or typed inquiry
+ * @param {Array<{role: string, text: string}>} [payload.conversationHistory] - Previous chat turns
+ * @param {string} [payload.language] - Language code (defaults to 'en-IN')
+ */
+export async function sendAssistantMessage({ message, conversationHistory = [], language = 'en-IN' }) {
+  return apiRequest('/api/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify({
+      message,
+      conversationHistory,
+      language,
+    }),
+  });
+}
+
+/**
+ * Check AI assistant service readiness
+ */
+export async function fetchAssistantStatus() {
+  return apiRequest('/api/assistant/status');
+}
