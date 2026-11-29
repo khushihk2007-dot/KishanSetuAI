@@ -22,10 +22,12 @@ import { PageHeader } from '../components/common/PageHeader.jsx';
 import { EmptyState } from '../components/common/EmptyState.jsx';
 import { LoadingState } from '../components/common/LoadingState.jsx';
 import { useFarmer } from '../context/FarmerContext.jsx';
+import { VoiceSchemeApplicationFlow } from '../components/schemes/VoiceSchemeApplicationFlow.jsx';
 import { 
   fetchApplications, 
   createApplicationDraft, 
-  updateApplicationStatus 
+  updateApplicationStatus,
+  fetchSchemeById 
 } from '../services/api.js';
 
 export default function ApplicationsPage() {
@@ -40,6 +42,19 @@ export default function ApplicationsPage() {
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [error, setError] = useState(null);
   const [selectedAppModal, setSelectedAppModal] = useState(null);
+  const [activeSchemeForVoice, setActiveSchemeForVoice] = useState(null);
+
+  useEffect(() => {
+    if (schemeIdParam) {
+      fetchSchemeById(schemeIdParam)
+        .then((res) => {
+          if (res?.success && res.data) {
+            setActiveSchemeForVoice(res.data);
+          }
+        })
+        .catch((err) => console.warn('Could not auto-fetch scheme:', err.message));
+    }
+  }, [schemeIdParam]);
 
   // Load applications
   const loadApps = async () => {
@@ -180,19 +195,27 @@ export default function ApplicationsPage() {
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
-              onClick={() => setSearchParams({})}
+              onClick={() => {
+                setActiveSchemeForVoice(null);
+                setSearchParams({});
+              }}
               className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-kisan-green-900 text-kisan-green-200 text-xs font-semibold hover:bg-kisan-green-950 transition"
             >
               Cancel
             </button>
             <button
               type="button"
-              disabled={actionLoadingId === 'param-draft'}
-              onClick={handleCreateDraftFromParam}
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-kisan-amber-500 hover:bg-kisan-amber-400 text-stone-900 font-bold text-xs shadow-sm transition"
+              onClick={() => {
+                if (activeSchemeForVoice) {
+                  // already loaded
+                } else if (schemeIdParam) {
+                  fetchSchemeById(schemeIdParam).then(r => r?.data && setActiveSchemeForVoice(r.data));
+                }
+              }}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-kisan-amber-500 hover:bg-kisan-amber-400 text-stone-900 font-black text-xs shadow-sm transition"
             >
-              <FileCheck className="w-4 h-4" />
-              <span>{actionLoadingId === 'param-draft' ? 'Creating Draft...' : 'Generate Voice Draft'}</span>
+              <Mic className="w-4 h-4 text-stone-950" />
+              <span>Start Guided Voice Application</span>
             </button>
           </div>
         </div>
@@ -331,15 +354,32 @@ export default function ApplicationsPage() {
 
                   <div className="flex items-center gap-2 w-full sm:w-auto">
                     {app.application_status === 'Draft' && (
-                      <button
-                        type="button"
-                        disabled={isActing}
-                        onClick={() => handleTransition(app.id, 'Awaiting Farmer Approval')}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                        <span>{isActing ? 'Updating...' : 'Ready for Farmer Review'}</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (app.government_schemes) {
+                              setActiveSchemeForVoice({
+                                ...app.government_schemes,
+                                id: app.scheme_id,
+                              });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-kisan-green-700 hover:bg-kisan-green-800 text-white shadow-2xs transition"
+                        >
+                          <Mic className="w-3.5 h-3.5 text-kisan-amber-300" />
+                          <span>Resume Voice Flow</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isActing}
+                          onClick={() => handleTransition(app.id, 'Awaiting Farmer Approval')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{isActing ? 'Updating...' : 'Ready for Review'}</span>
+                        </button>
+                      </>
                     )}
 
                     {app.application_status === 'Awaiting Farmer Approval' && (
@@ -431,6 +471,26 @@ export default function ApplicationsPage() {
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Voice-Guided Scheme Application Modal Flow */}
+      {activeSchemeForVoice && (
+        <div className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+          <div className="w-full max-w-5xl max-h-[95vh] overflow-y-auto rounded-3xl shadow-2xl">
+            <VoiceSchemeApplicationFlow
+              scheme={activeSchemeForVoice}
+              onCancel={() => {
+                setActiveSchemeForVoice(null);
+                setSearchParams({});
+              }}
+              onSuccess={() => {
+                setActiveSchemeForVoice(null);
+                setSearchParams({});
+                loadApps();
+              }}
+            />
           </div>
         </div>
       )}

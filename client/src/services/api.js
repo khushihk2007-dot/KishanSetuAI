@@ -162,6 +162,39 @@ export async function createApplicationDraft(data) {
 }
 
 /**
+ * Save or update live application draft with partial JSON
+ * @param {Object} data
+ */
+export async function saveApplicationDraft(data) {
+  return apiRequest('/api/applications/save', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Submit application for demonstration purposes with transparent disclaimer
+ * @param {Object} data
+ */
+export async function submitDemoApplication(data) {
+  return apiRequest('/api/applications/submit-demo', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Process a single guided application step with the AI assistant
+ * @param {Object} payload
+ */
+export async function sendGuidedSchemeStep(payload) {
+  return apiRequest('/api/assistant/guided-scheme-step', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
  * Transition application status (e.g. farmer approval, demo submission)
  * @param {string} id
  * @param {string} status

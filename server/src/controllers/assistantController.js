@@ -1,4 +1,5 @@
 import { generateAssistantResponse } from '../services/geminiService.js';
+import { processGuidedSchemeStep, SCHEME_APPLICATION_STEPS } from '../services/guidedSchemeService.js';
 import { isGeminiConfigured, geminiModel } from '../config/gemini.js';
 
 /**
@@ -81,4 +82,35 @@ export function getAssistantStatus(req, res) {
     supportedLanguages: ['en-IN'],
     upcomingLanguages: ['kn-IN', 'hi-IN'],
   });
+}
+
+/**
+ * Controller for POST /api/assistant/guided-scheme-step
+ */
+export async function handleGuidedSchemeStep(req, res, next) {
+  try {
+    const {
+      scheme,
+      userMessage = '',
+      currentStepIndex = 0,
+      collectedData = {},
+      farmerProfile = {},
+    } = req.body;
+
+    const result = await processGuidedSchemeStep({
+      scheme,
+      userMessage,
+      currentStepIndex: Number(currentStepIndex) || 0,
+      collectedData,
+      farmerProfile,
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: result,
+      totalSteps: SCHEME_APPLICATION_STEPS.length,
+    });
+  } catch (error) {
+    next(error);
+  }
 }

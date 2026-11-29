@@ -225,3 +225,153 @@ export async function updateApplicationStatus(req, res, next) {
     next(error);
   }
 }
+
+/**
+ * POST /api/applications/save
+ * Creates or updates an application draft with live collected JSON
+ */
+export async function saveOrUpdateDraft(req, res, next) {
+  try {
+    if (!isConfigured || !supabase) {
+      return res.status(503).json({
+        success: false,
+        error: { message: 'Database service is currently unconfigured.' },
+      });
+    }
+
+    const { id, farmerId, schemeId, applicationData = {}, status = 'Draft' } = req.body;
+
+    if (id) {
+      // Update existing application
+      const { data: updated, error } = await supabase
+        .from('applications')
+        .update({
+          application_data: applicationData,
+          application_status: status,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', id)
+        .select('*, government_schemes(scheme_name, category, department)')
+        .single();
+
+      if (error) throw error;
+
+      return res.json({
+        success: true,
+        message: 'Draft application updated successfully.',
+        data: updated,
+      });
+    }
+
+    // Otherwise create new draft
+    return createApplicationDraft(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/applications/submit-demo
+ * Submits an application for demonstration purposes with transparent disclaimer
+ */
+export async function submitDemoApplication(req, res, next) {
+  try {
+    if (!isConfigured || !supabase) {
+      return res.status(503).json({
+        success: false,
+        error: { message: 'Database service is currently unconfigured.' },
+      });
+    }
+
+    let { id, farmerId, schemeId, applicationData = {} } = req.body;
+
+    let existingApp = null;
+    if (id) {
+      const { data, error } = await supabase
+        .from('applications')
+        .select('*')
+        .eq('id', id)
+        .single();
+      if (!error) existingApp = data;
+    }
+
+    if (!farmerId && !existingApp) {
+      const { data: latestFarmer } = await supabase
+        .from('farmers')
+        .select('id')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (latestFarmer) farmerId = latestFarmer.id;
+    }
+
+    if (!existingApp && !schemeId) {
+      // Fallback to first scheme if not specified
+      const { data: firstScheme } = await supabase
+        .from('government_schemes')
+        .select('id')
+        .limit(1)
+        .maybeSingle();
+      if (firstScheme) schemeId = firstScheme.id;
+    }
+
+    const now = new Date().toISOString();
+    const submissionData = {
+      ...(existingApp?.application_data || {}),
+      ...applicationData,
+      submittedAt: now,
+      submissionMode: 'Voice-Guided Demo Workflow',
+      verificationDisclaimer: 'Demo Submission — Not Submitted to Government Portal',
+    };
+
+    if (existingApp) {
+      const { data: updated, error } = await supabase
+        .from('applications')
+        .update({
+          application_status: 'Demo Submitted',
+          application_data: submissionData,
+          updated_at: now,
+        })
+        .eq('id', existingApp.id)
+        .select('*, government_schemes(scheme_name, category, department)')
+        .single();
+
+      if (error) throw error;
+
+      return res.json({
+        success: true,
+        message: 'Application demo submission recorded successfully.',
+        referenceNumber: updated.reference_number,
+        isDemo: true,
+        disclaimer: 'Demo Submission — Not Submitted to Government Portal',
+        data: updated,
+      });
+    } else {
+      const refNumber = generateReferenceNumber();
+      const { data: created, error } = await supabase
+        .from('applications')
+        .insert({
+          farmer_id: farmerId,
+          scheme_id: schemeId,
+          application_data: submissionData,
+          application_status: 'Demo Submitted',
+          reference_number: refNumber,
+        })
+        .select('*, government_schemes(scheme_name, category, department)')
+        .single();
+
+      if (error) throw error;
+
+      return res.json({
+        success: true,
+        message: 'Application demo submission recorded successfully.',
+        referenceNumber: created.reference_number,
+        isDemo: true,
+        disclaimer: 'Demo Submission — Not Submitted to Government Portal',
+        data: created,
+      });
+    }
+  } catch (error) {
+    next(error);
+  }
+}

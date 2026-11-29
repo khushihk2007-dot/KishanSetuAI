@@ -24,6 +24,7 @@ import { EmptyState } from '../components/common/EmptyState.jsx';
 import { LoadingState } from '../components/common/LoadingState.jsx';
 import { fetchSchemes } from '../services/api.js';
 import { useFarmer } from '../context/FarmerContext.jsx';
+import { VoiceSchemeApplicationFlow } from '../components/schemes/VoiceSchemeApplicationFlow.jsx';
 
 const SCHEME_CATEGORIES = [
   'All Categories',
@@ -42,6 +43,7 @@ export default function SchemesPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All Categories');
   const [activeModalScheme, setActiveModalScheme] = useState(null);
+  const [activeApplicationScheme, setActiveApplicationScheme] = useState(null);
 
   // Load schemes from backend Supabase REST API
   const loadSchemes = async () => {
@@ -266,11 +268,11 @@ export default function SchemesPage() {
 
                   <button
                     type="button"
-                    onClick={() => handleStartApplication(scheme)}
+                    onClick={() => setActiveApplicationScheme(scheme)}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-kisan-green-700 text-white hover:bg-kisan-green-800 shadow-2xs transition"
                   >
-                    <Mic className="w-3.5 h-3.5" />
-                    <span>Apply via Voice</span>
+                    <Mic className="w-3.5 h-3.5 text-kisan-amber-300" />
+                    <span>Apply with KisanSetu</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -402,15 +404,30 @@ export default function SchemesPage() {
                   onClick={() => {
                     const s = activeModalScheme;
                     setActiveModalScheme(null);
-                    handleStartApplication(s);
+                    setActiveApplicationScheme(s);
                   }}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold bg-kisan-green-700 text-white hover:bg-kisan-green-800 shadow-sm"
                 >
-                  <Mic className="w-4 h-4" />
-                  <span>Start Voice Application</span>
+                  <Mic className="w-4 h-4 text-kisan-amber-300" />
+                  <span>Apply with KisanSetu</span>
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Voice-Guided Scheme Application Workflow Overlay */}
+      {activeApplicationScheme && (
+        <div className="fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+          <div className="w-full max-w-5xl max-h-[95vh] overflow-y-auto rounded-3xl shadow-2xl">
+            <VoiceSchemeApplicationFlow
+              scheme={activeApplicationScheme}
+              onCancel={() => setActiveApplicationScheme(null)}
+              onSuccess={() => {
+                loadSchemes();
+              }}
+            />
           </div>
         </div>
       )}
