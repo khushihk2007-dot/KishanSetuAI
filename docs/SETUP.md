@@ -66,10 +66,19 @@ npm install
 
 ### Backend (`server/.env`)
 Copy `server/.env.example` to `server/.env`:
+
+**On Windows (PowerShell):**
+```powershell
+cd server
+Copy-Item .env.example .env
+```
+
+**On Linux / macOS (Bash):**
 ```bash
 cd server
 cp .env.example .env
 ```
+
 Populate the values:
 ```env
 PORT=5001
@@ -86,10 +95,19 @@ GEMINI_API_KEY=your_gemini_api_key
 
 ### Frontend (`client/.env`)
 Copy `client/.env.example` to `client/.env`:
+
+**On Windows (PowerShell):**
+```powershell
+cd client
+Copy-Item .env.example .env
+```
+
+**On Linux / macOS (Bash):**
 ```bash
 cd client
 cp .env.example .env
 ```
+
 Populate the values:
 ```env
 VITE_API_URL=http://localhost:5001
@@ -99,7 +117,7 @@ VITE_SUPABASE_URL=https://your-project-id.supabase.co
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 ```
 
-> **Security Note:** Never commit `.env` files. Both are listed in the root `.gitignore`.
+> **Security Note:** Never commit `.env` files. Both are listed in the root `.gitignore`. Frontend code must only ever receive `VITE_SUPABASE_ANON_KEY`. The `SUPABASE_SERVICE_ROLE_KEY` is strictly confined to the backend.
 
 ---
 
@@ -140,22 +158,20 @@ curl http://localhost:5001/api/health
 }
 ```
 
-### 2. Database (Supabase) Health
+### 2. Database (Supabase) Health & Connection States
 ```bash
 curl http://localhost:5001/api/health/db
 ```
-**Response when credentials are configured and connected (200 OK):**
-```json
-{
-  "service": "KisanSetu AI Database",
-  "timestamp": "2026-11-29T...",
-  "connected": true,
-  "configured": true,
-  "message": "Successfully connected to Supabase PostgreSQL database."
-}
-```
 
-**Response when credentials are not yet configured in `.env` (200 OK):**
+The database health check strictly distinguishes between **credential presence** and **active database connectivity**:
+
+| State | `configured` | `connected` | Description |
+| :--- | :--- | :--- | :--- |
+| **Pending Config** | `false` | `false` | `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` are empty or placeholder values in `server/.env`. |
+| **Configured, Connection Failed** | `true` | `false` | Credentials are provided, but PostgREST query rejected authentication or server unreachable. |
+| **Configured & Verified Connected** | `true` | `true` | Successful authenticated round-trip query to Supabase PostgreSQL. |
+
+**Example response when credentials are not yet configured (200 OK):**
 ```json
 {
   "service": "KisanSetu AI Database",
@@ -163,6 +179,17 @@ curl http://localhost:5001/api/health/db
   "connected": false,
   "configured": false,
   "message": "Supabase credentials are not configured in server/.env (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY required)."
+}
+```
+
+**Example response when credentials are configured and connected (200 OK):**
+```json
+{
+  "service": "KisanSetu AI Database",
+  "timestamp": "2026-11-29T...",
+  "connected": true,
+  "configured": true,
+  "message": "Successfully connected to Supabase PostgreSQL database."
 }
 ```
 
@@ -182,4 +209,4 @@ Provides a consolidated snapshot of the server, database connectivity, and AI co
 4. Copy the public **anon key** into `VITE_SUPABASE_ANON_KEY` in `client/.env`.
 5. Copy the secret **service_role key** into `SUPABASE_SERVICE_ROLE_KEY` in `server/.env`.
 6. Restart the backend server.
-7. Verify connection via `GET http://localhost:5000/api/health/db`.
+7. Verify connection via `GET http://localhost:5001/api/health/db`.

@@ -42,8 +42,17 @@ export async function checkDatabaseConnection() {
     // Attempt a lightweight query to test connectivity
     const { data, error } = await supabase.from('farmers').select('count', { count: 'exact', head: true });
     
-    if (error && error.code !== '42P01') {
-      // If error is other than table does not exist yet (42P01 is relation does not exist which confirms connection is valid)
+    if (error) {
+      // PGRST205: table not found in schema cache (tables not created yet)
+      // 42P01: undefined_table in PostgreSQL
+      if (error.code === 'PGRST205' || error.code === '42P01') {
+        return {
+          connected: true,
+          configured: true,
+          message: 'Successfully connected to Supabase PostgreSQL (schema pending table creation).',
+          code: error.code,
+        };
+      }
       return {
         connected: false,
         configured: true,
