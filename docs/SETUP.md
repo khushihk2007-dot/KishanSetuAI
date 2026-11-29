@@ -226,12 +226,34 @@ curl -X POST http://localhost:5001/api/assistant/chat \
 
 ---
 
-## 7. Connecting Supabase
+## 7. Connecting Supabase (Simplified 5-Table Prototype)
 
+KisanSetu AI uses a streamlined **five-table architecture** optimized for the hackathon prototype:
+1. `farmers` — Farmer profile and authentication linkage.
+2. `farms` — Landholdings, location, acreage, irrigation type, and crop array (JSONB).
+3. `government_schemes` — Verified agricultural subsidies catalog with criteria & documents (JSONB).
+4. `applications` — Voice-drafted demo applications and status tracking.
+5. `farm_transactions` — Income & expense bookkeeping with deterministic backend arithmetic.
+
+### Step-by-Step Setup:
 1. Create a project at [supabase.com](https://supabase.com).
 2. Go to **Project Settings** ➔ **API**.
 3. Copy **Project URL** into `SUPABASE_URL` in `server/.env` and `VITE_SUPABASE_URL` in `client/.env`.
 4. Copy the public **anon key** into `VITE_SUPABASE_ANON_KEY` in `client/.env`.
 5. Copy the secret **service_role key** into `SUPABASE_SERVICE_ROLE_KEY` in `server/.env`.
-6. Restart the backend server.
-7. Verify connection via `GET http://localhost:5001/api/health/db`.
+6. **Apply Schema:** Go to the **SQL Editor** in your Supabase dashboard, paste the contents of [`supabase/schema.sql`](../supabase/schema.sql), and click **Run**.
+7. **Load Verified Schemes:** In the SQL Editor, paste the contents of [`supabase/seed.sql`](../supabase/seed.sql) and click **Run** to load initial verified schemes (PM-KISAN, PMKSY Drip Subsidy, PMFBY Insurance, SMAM Machinery).
+8. Restart the backend server (`npm run server`).
+9. Verify connection via:
+```bash
+curl http://localhost:5001/api/health/db
+```
+When successfully connected, the endpoint returns:
+```json
+{
+  "service": "KisanSetu AI Database",
+  "connected": true,
+  "configured": true,
+  "message": "Successfully connected to Supabase PostgreSQL database."
+}
+```

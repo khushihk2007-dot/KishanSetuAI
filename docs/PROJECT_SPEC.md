@@ -249,230 +249,106 @@ flowchart TD
 
 ## 6. Database Schema Proposal
 
+### 6.1 Hackathon Prototype Schema (Simplified 5 Tables)
+
+To optimize agility, maintainability, and delivery speed for the functional hackathon prototype, the data model is consolidated into **five core Supabase PostgreSQL tables**. Normalization overhead is eliminated by using PostgreSQL `JSONB` columns for variable nested attributes (such as crop lists, scheme criteria, application form fields, and required documents).
+
 ```mermaid
 erDiagram
     farmers ||--o{ farms : "owns"
-    farmers ||--o{ farm_seasons : "manages"
     farmers ||--o{ applications : "submits"
-    farmers ||--o{ voice_conversations : "speaks"
     farmers ||--o{ farm_transactions : "logs"
-    farmers ||--o{ farm_alerts : "receives"
     
-    farms ||--o{ crops : "cultivates"
-    farm_seasons ||--o{ crops : "defines"
-    
-    government_schemes ||--o{ scheme_eligibility_rules : "specifies"
     government_schemes ||--o{ applications : "applied_for"
-    
-    applications ||--o{ application_fields : "contains"
-    applications ||--o{ application_documents : "requires"
-    applications ||--o{ application_status_history : "tracks"
-    
-    crops ||--o{ farm_transactions : "attributes"
+    farms ||--o{ farm_transactions : "attributes"
 ```
 
-### 6.1 Database Tables & Field Definitions
-
-#### 1. `farmers` (Core Profile)
+#### 1. `farmers` (Shared Farmer Profile & Authentication)
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique farmer identifier |
-| `auth_user_id` | UUID | UNIQUE, REFERENCES auth.users(id) | Supabase Auth user linkage |
-| `full_name` | VARCHAR(150) | NOT NULL | Farmer's legal name |
-| `phone_number` | VARCHAR(20) | NOT NULL | Primary contact mobile number |
-| `village` | VARCHAR(100) | NOT NULL | Village name |
-| `district` | VARCHAR(100) | NOT NULL | District name |
-| `state` | VARCHAR(100) | NOT NULL | State name (e.g., Karnataka, Maharashtra) |
-| `pincode` | VARCHAR(10) | NULL | Postal PIN code |
-| `preferred_language`| VARCHAR(10) | DEFAULT 'en-IN' | Language code ('en-IN', 'kn-IN', 'hi-IN') |
-| `created_at` | TIMESTAMPTZ | DEFAULT NOW() | Record creation timestamp |
-| `updated_at` | TIMESTAMPTZ | DEFAULT NOW() | Last update timestamp |
+| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique farmer record identifier |
+| `auth_user_id` | UUID | NULL, REFERENCES auth.users(id) ON DELETE SET NULL | Supabase Auth user linkage (nullable for prototype) |
+| `full_name` | TEXT | NOT NULL | Farmer's legal name |
+| `phone` | TEXT | NOT NULL | Mobile contact number |
+| `state` | TEXT | NOT NULL | State (e.g., Karnataka, Maharashtra) |
+| `district` | TEXT | NOT NULL | District name |
+| `preferred_language`| TEXT | DEFAULT 'en-IN' | Language code ('en-IN', 'kn-IN', 'hi-IN') |
+| `created_at` | TIMESTAMPTZ | DEFAULT now() | Creation timestamp |
 
-#### 2. `farms` (Land Parcels)
+#### 2. `farms` (Landholdings & Crop Entities)
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique farm parcel ID |
-| `farmer_id` | UUID | NOT NULL, REFERENCES farmers(id) ON DELETE CASCADE | Owner farmer |
-| `farm_name` | VARCHAR(100) | DEFAULT 'Main Farm' | Friendly parcel name |
-| `total_area_acres`| NUMERIC(8,2)| NOT NULL | Total landholding in acres |
-| `soil_type` | VARCHAR(50) | NULL | 'Black', 'Red', 'Alluvial', 'Clay', etc. |
-| `irrigation_source`| VARCHAR(50) | NOT NULL | 'Borewell', 'Canal', 'Rainfed', 'Drip' |
-| `ownership_type` | VARCHAR(30) | DEFAULT 'Owner' | 'Owner', 'Tenant', 'Sharecropper' |
-| `survey_number` | VARCHAR(50) | NULL | Land registry / Khata / Survey number |
-| `latitude` | NUMERIC(10,6)| NULL | Geolocation latitude |
-| `longitude` | NUMERIC(10,6)| NULL | Geolocation longitude |
-| `created_at` | TIMESTAMPTZ | DEFAULT NOW() | Timestamp |
+| `farmer_id` | UUID | NOT NULL, REFERENCES farmers(id) ON DELETE CASCADE | Owning farmer foreign key |
+| `farm_name` | TEXT | NOT NULL DEFAULT 'Main Farm' | Friendly parcel name |
+| `location` | TEXT | NOT NULL | Village, block, or survey descriptor |
+| `land_size` | NUMERIC(8,2)| NOT NULL | Total landholding size |
+| `land_unit` | TEXT | NOT NULL DEFAULT 'acres' | Unit of measurement ('acres', 'hectares', 'gunthas') |
+| `crops` | JSONB | DEFAULT '[]'::jsonb | Array of crops e.g. `[{"name": "Tomato", "season": "Rabi", "variety": "Hybrid"}]` |
+| `irrigation_type` | TEXT | NOT NULL | Water source ('Drip', 'Borewell', 'Canal', 'Rainfed') |
+| `created_at` | TIMESTAMPTZ | DEFAULT now() | Creation timestamp |
 
-#### 3. `farm_seasons` (Crop Seasons)
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Season ID |
-| `farmer_id` | UUID | NOT NULL, REFERENCES farmers(id) ON DELETE CASCADE | Associated farmer |
-| `season_name` | VARCHAR(30) | NOT NULL | 'Kharif', 'Rabi', 'Zaid' |
-| `year` | INTEGER | NOT NULL | Calendar year (e.g., 2026) |
-| `start_date` | DATE | NOT NULL | Estimated season start date |
-| `end_date` | DATE | NOT NULL | Estimated season end date |
-| `is_active` | BOOLEAN | DEFAULT TRUE | Whether season is currently active |
-
-#### 4. `crops` (Cultivated Crops)
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Crop instance ID |
-| `farm_id` | UUID | NOT NULL, REFERENCES farms(id) ON DELETE CASCADE | Linked farm parcel |
-| `season_id` | UUID | NOT NULL, REFERENCES farm_seasons(id) ON DELETE CASCADE | Linked season |
-| `crop_name` | VARCHAR(100) | NOT NULL | 'Paddy', 'Wheat', 'Tomato', 'Cotton', etc. |
-| `variety` | VARCHAR(100) | NULL | Seed variety / hybrid |
-| `area_acres` | NUMERIC(8,2)| NOT NULL | Area dedicated to this crop |
-| `sowing_date` | DATE | NULL | Actual sowing date |
-| `expected_harvest_date`| DATE | NULL | Projected harvest date |
-| `status` | VARCHAR(30) | DEFAULT 'Growing' | 'Planned', 'Sown', 'Growing', 'Harvested' |
-| `created_at` | TIMESTAMPTZ | DEFAULT NOW() | Timestamp |
-
-#### 5. `government_schemes` (Scheme Catalog)
+#### 3. `government_schemes` (Verified Scheme Catalog)
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique scheme ID |
-| `scheme_code` | VARCHAR(50) | UNIQUE, NOT NULL | Machine code (e.g., 'PM_KISAN', 'PM_KSY') |
-| `scheme_name` | VARCHAR(255) | NOT NULL | Official name |
-| `ministry` | VARCHAR(200) | NOT NULL | Sponsoring Ministry or Department |
-| `category` | VARCHAR(50) | NOT NULL | 'Financial Support', 'Irrigation', 'Insurance', etc. |
-| `description` | TEXT | NOT NULL | Plain-language description |
-| `benefits_summary`| TEXT | NOT NULL | Summary of financial or equipment benefits |
-| `max_benefit_amount`| NUMERIC(12,2)| NULL | Maximum financial aid (if applicable) |
-| `application_deadline`| DATE | NULL | Deadline (NULL if perpetual) |
-| `official_portal_url`| VARCHAR(255) | NULL | Official reference website |
-| `is_active` | BOOLEAN | DEFAULT TRUE | Active flag |
+| `scheme_name` | TEXT | NOT NULL | Official name (e.g. PM-KISAN, PMKSY) |
+| `description` | TEXT | NOT NULL | Plain-language explanation |
+| `department` | TEXT | NOT NULL | Sponsoring Ministry or State Department |
+| `category` | TEXT | NOT NULL | 'Direct Income Support', 'Irrigation & Water', 'Crop Insurance', etc. |
+| `benefits` | JSONB | NOT NULL DEFAULT '{}'::jsonb | Financial aid structure e.g. `{"annual_amount_inr": 6000, "installments": 3}` |
+| `eligibility_criteria`| JSONB | NOT NULL DEFAULT '{}'::jsonb | Deterministic criteria e.g. `{"max_land_size_acres": 5, "water_source": "Borewell"}` |
+| `required_documents` | JSONB | NOT NULL DEFAULT '[]'::jsonb | Document checklist e.g. `[{"name": "Aadhaar Card", "mandatory": true}]` |
+| `application_process` | TEXT | NOT NULL | Description of enrollment steps |
+| `official_source_url` | TEXT | NOT NULL | Official portal reference link |
+| `applicable_states` | JSONB | NOT NULL DEFAULT '["All States"]'::jsonb | Eligible states array |
+| `verification_status`| TEXT | DEFAULT 'Verified' | 'Verified' or 'Under Review' |
+| `last_verified_at` | TIMESTAMPTZ | DEFAULT now() | Verification timestamp |
+| `created_at` | TIMESTAMPTZ | DEFAULT now() | Creation timestamp |
 
-#### 6. `scheme_eligibility_rules` (Rule Engine Criteria)
+#### 4. `applications` (Voice-Drafted & Simulated Submissions)
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Rule ID |
-| `scheme_id` | UUID | NOT NULL, REFERENCES government_schemes(id) ON DELETE CASCADE | Linked scheme |
-| `rule_key` | VARCHAR(50) | NOT NULL | Attribute key: 'max_acres', 'min_acres', 'state', 'soil', 'crop' |
-| `operator` | VARCHAR(10) | NOT NULL | '<=', '>=', '==', 'IN', 'CONTAINS' |
-| `target_value` | VARCHAR(100) | NOT NULL | Target comparative value (e.g., '5.0', 'Karnataka') |
-| `description` | TEXT | NOT NULL | Human-readable explanation of rule |
+| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique application draft identifier |
+| `farmer_id` | UUID | NOT NULL, REFERENCES farmers(id) ON DELETE CASCADE | Submitting farmer foreign key |
+| `scheme_id` | UUID | NOT NULL, REFERENCES government_schemes(id) ON DELETE CASCADE | Applied scheme foreign key |
+| `application_data` | JSONB | NOT NULL DEFAULT '{}'::jsonb | Key-value pairs of collected form values |
+| `application_status`| TEXT | NOT NULL DEFAULT 'Draft' | Prototype status: `'Draft'`, `'Awaiting Farmer Approval'`, `'Approved for Demo Submission'`, `'Demo Submitted'`, `'Rejected'` |
+| `reference_number` | TEXT | UNIQUE NOT NULL | Simulated tracking code (e.g. `KS-SIM-20261129-8472`) |
+| `created_at` | TIMESTAMPTZ | DEFAULT now() | Initiation timestamp |
+| `updated_at` | TIMESTAMPTZ | DEFAULT now() | Last state transition timestamp |
 
-#### 7. `applications` (Scheme Applications)
+#### 5. `farm_transactions` (Deterministic Financial Ledger)
 | Column Name | Data Type | Constraints | Description |
 | :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique application ID |
-| `farmer_id` | UUID | NOT NULL, REFERENCES farmers(id) ON DELETE CASCADE | Submitting farmer |
-| `scheme_id` | UUID | NOT NULL, REFERENCES government_schemes(id) ON DELETE CASCADE | Target scheme |
-| `reference_number` | VARCHAR(50) | UNIQUE, NOT NULL | E.g. 'KS-SIM-20261129-9821' |
-| `status` | VARCHAR(40) | DEFAULT 'DRAFT' | 'DRAFT', 'SUBMITTED', 'UNDER_VERIFICATION', 'APPROVED', 'REJECTED', 'CORRECTION_REQUIRED' |
-| `is_simulated` | BOOLEAN | DEFAULT TRUE | Explicit simulation indicator |
-| `submission_date` | TIMESTAMPTZ | NULL | Timestamp when confirmed |
-| `last_status_update`| TIMESTAMPTZ | DEFAULT NOW() | Status change timestamp |
-| `farmer_confirmed` | BOOLEAN | DEFAULT FALSE | Verified by farmer voice confirmation |
-| `created_at` | TIMESTAMPTZ | DEFAULT NOW() | Created at |
+| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Unique transaction ID |
+| `farmer_id` | UUID | NOT NULL, REFERENCES farmers(id) ON DELETE CASCADE | Active farmer foreign key |
+| `farm_id` | UUID | NULL, REFERENCES farms(id) ON DELETE SET NULL | Optional parcel attribution |
+| `transaction_type` | TEXT | NOT NULL CHECK (transaction_type IN ('income', 'expense')) | 'income' or 'expense' |
+| `category` | TEXT | NOT NULL | 'Seeds', 'Fertilizer', 'Labor', 'Machinery', 'Harvest Sale', 'Subsidy' |
+| `amount` | NUMERIC(12,2)| NOT NULL CHECK (amount >= 0) | Exact transaction amount in INR (₹) |
+| `description` | TEXT | NULL | Voice transcript or friendly note |
+| `transaction_date` | DATE | NOT NULL DEFAULT CURRENT_DATE | Date of transaction |
+| `created_at` | TIMESTAMPTZ | DEFAULT now() | Creation timestamp |
 
-#### 8. `application_fields` (Captured Form Values)
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Field entry ID |
-| `application_id` | UUID | NOT NULL, REFERENCES applications(id) ON DELETE CASCADE | Linked application |
-| `field_key` | VARCHAR(50) | NOT NULL | Form field key (e.g. 'aadhaar_last4', 'bank_ifsc', 'survey_no') |
-| `field_label` | VARCHAR(100) | NOT NULL | Human-readable label |
-| `field_value` | TEXT | NOT NULL | Captured value |
-| `collected_via` | VARCHAR(20) | DEFAULT 'voice' | 'voice', 'text', or 'auto_profile' |
-| `is_verified` | BOOLEAN | DEFAULT FALSE | Explicitly verified during readback |
+---
 
-#### 9. `application_documents` (Checklist Documents)
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Document entry ID |
-| `application_id` | UUID | NOT NULL, REFERENCES applications(id) ON DELETE CASCADE | Linked application |
-| `document_name` | VARCHAR(100) | NOT NULL | 'Aadhaar Card', 'Land RTC Record', 'Bank Passbook' |
-| `status` | VARCHAR(30) | DEFAULT 'PENDING' | 'PENDING', 'SELF_VERIFIED', 'UPLOADED' |
-| `notes` | TEXT | NULL | Additional instructions |
+### 6.2 Architectural Scope Separation
 
-#### 10. `application_status_history` (Audit Log)
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | History ID |
-| `application_id` | UUID | NOT NULL, REFERENCES applications(id) ON DELETE CASCADE | Linked application |
-| `previous_status` | VARCHAR(40) | NULL | Status before update |
-| `new_status` | VARCHAR(40) | NOT NULL | Status after update |
-| `remarks` | TEXT | NOT NULL | Official or simulated remark |
-| `updated_by` | VARCHAR(50) | DEFAULT 'System' | Agent or system responsible |
-| `created_at` | TIMESTAMPTZ | DEFAULT NOW() | Timestamp of transition |
+| Scope Dimension | Hackathon Prototype (Implemented) | Future Production Platform |
+| :--- | :--- | :--- |
+| **Database Architecture** | **5 Simplified Tables:** Uses PostgreSQL `JSONB` for crop lists, scheme criteria, application form fields, and required documents. | **15 Normalized Tables:** Separate relational tables for `scheme_eligibility_rules`, `application_fields`, `application_documents`, `application_status_history`, `farm_seasons`, etc. |
+| **Application Submissions** | **Simulated Submissions:** Generates verifiable drafts with transparent `KS-SIM-` reference codes; statuses: *Draft*, *Awaiting Farmer Approval*, *Approved for Demo Submission*, *Demo Submitted*, *Rejected*. | **Real Government Portal Integrations:** RPA/API connectors with State Single-Sign-On (FRUITS Karnataka, Meri Pehchan). |
+| **Market & Weather Feeds** | Streamed directly via backend REST proxies (Open-Meteo, Data.gov.in Agmarknet) without persistent table overhead. | Normalized caching tables (`market_prices`, `weather_records`) with automated background CRON ingest. |
+| **Voice Conversations** | Managed in-memory during active browser session to maximize privacy and eliminate database bloat. | Persistent `voice_conversations` table with audio recording storage and sentiment analytics. |
 
-#### 11. `voice_conversations` (Voice & Chat History)
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Message ID |
-| `farmer_id` | UUID | NOT NULL, REFERENCES farmers(id) ON DELETE CASCADE | Active farmer |
-| `session_id` | VARCHAR(64) | NOT NULL | Grouping conversation session ID |
-| `role` | VARCHAR(20) | NOT NULL | 'user' or 'assistant' |
-| `transcript` | TEXT | NOT NULL | Clean spoken or typed text |
-| `intent` | VARCHAR(50) | NULL | Detected intent code |
-| `extracted_entities`| JSONB | DEFAULT '{}'::jsonb | Parsed JSON entities |
-| `created_at` | TIMESTAMPTZ | DEFAULT NOW() | Timestamp |
+---
 
-#### 12. `farm_transactions` (Financial Ledger)
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Transaction ID |
-| `farmer_id` | UUID | NOT NULL, REFERENCES farmers(id) ON DELETE CASCADE | Active farmer |
-| `crop_id` | UUID | NULL, REFERENCES crops(id) ON DELETE SET NULL | Linked crop (optional) |
-| `season_id` | UUID | NULL, REFERENCES farm_seasons(id) ON DELETE SET NULL | Linked season (optional) |
-| `transaction_type` | VARCHAR(10) | NOT NULL | 'INCOME' or 'EXPENSE' |
-| `category` | VARCHAR(50) | NOT NULL | 'SEEDS', 'FERTILIZER', 'LABOR', 'MACHINERY', 'PESTICIDES', 'SALE', 'SUBSIDY', 'OTHER' |
-| `amount` | NUMERIC(12,2)| NOT NULL | Exact transaction amount in INR |
-| `transaction_date` | DATE | NOT NULL | Date of financial event |
-| `notes` | TEXT | NULL | Additional details or voice transcript |
-| `logged_via` | VARCHAR(20) | DEFAULT 'voice' | 'voice' or 'manual' |
-| `created_at` | TIMESTAMPTZ | DEFAULT NOW() | Creation timestamp |
-
-#### 13. `market_prices` (Mandi APMC Records)
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Record ID |
-| `state` | VARCHAR(100) | NOT NULL | State name |
-| `district` | VARCHAR(100) | NOT NULL | District name |
-| `market_name` | VARCHAR(150) | NOT NULL | APMC Mandi market name |
-| `commodity` | VARCHAR(100) | NOT NULL | Commodity (e.g. 'Tomato', 'Wheat', 'Onion') |
-| `variety` | VARCHAR(100) | NULL | Variety grade |
-| `min_price` | NUMERIC(10,2)| NOT NULL | Minimum price per quintal (₹) |
-| `max_price` | NUMERIC(10,2)| NOT NULL | Maximum price per quintal (₹) |
-| `modal_price` | NUMERIC(10,2)| NOT NULL | Modal/average market price per quintal (₹) |
-| `price_date` | DATE | NOT NULL | Price recording date |
-
-#### 14. `weather_records` (Cached District Weather)
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Cache ID |
-| `district` | VARCHAR(100) | NOT NULL | District name |
-| `state` | VARCHAR(100) | NOT NULL | State name |
-| `forecast_date` | DATE | NOT NULL | Forecast date |
-| `temp_max` | NUMERIC(5,2) | NOT NULL | High temperature (°C) |
-| `temp_min` | NUMERIC(5,2) | NOT NULL | Low temperature (°C) |
-| `precipitation_mm` | NUMERIC(6,2)| NOT NULL | Expected rainfall in mm |
-| `weather_condition`| VARCHAR(50) | NOT NULL | 'Sunny', 'Rainy', 'Cloudy', 'Thunderstorm' |
-| `advisory` | TEXT | NULL | Farmer advisory generated from weather |
-| `updated_at` | TIMESTAMPTZ | DEFAULT NOW() | Timestamp |
-
-#### 15. `farm_alerts` (Actionable Notifications)
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | UUID | PRIMARY KEY, DEFAULT gen_random_uuid() | Alert ID |
-| `farmer_id` | UUID | NOT NULL, REFERENCES farmers(id) ON DELETE CASCADE | Target farmer |
-| `alert_type` | VARCHAR(30) | NOT NULL | 'WEATHER', 'APPLICATION', 'SCHEME', 'FINANCE' |
-| `severity` | VARCHAR(20) | DEFAULT 'INFO' | 'INFO', 'WARNING', 'URGENT' |
-| `title` | VARCHAR(150) | NOT NULL | Alert title |
-| `message` | TEXT | NOT NULL | Full alert message |
-| `is_read` | BOOLEAN | DEFAULT FALSE | Read state |
-| `created_at` | TIMESTAMPTZ | DEFAULT NOW() | Timestamp |
-
-### 6.2 Row Level Security (RLS) Strategy
-To guarantee multi-tenant security in Supabase:
-- **`farmers` table:** `SELECT, UPDATE` allowed where `auth_user_id = auth.uid()`. `INSERT` allowed on initial profile setup.
-- **`farms`, `farm_seasons`, `crops`, `farm_transactions`, `applications`, `application_fields`, `application_status_history`, `voice_conversations`, `farm_alerts`:**
-  - `SELECT, INSERT, UPDATE, DELETE` permitted **only** when `farmer_id` resolves to `(SELECT id FROM farmers WHERE auth_user_id = auth.uid())`.
-- **`government_schemes`, `scheme_eligibility_rules`, `market_prices`, `weather_records`:**
-  - `SELECT` open to all authenticated users (read-only reference catalogs).
-  - `INSERT, UPDATE, DELETE` restricted exclusively to backend service role or database administrator.
+### 6.3 Row Level Security (RLS) Strategy
+To guarantee multi-tenant security in Supabase across the 5 simplified tables:
+- **`government_schemes`:** `SELECT` allowed publicly for all authenticated and anonymous users so farmers can browse catalogs before signing in. Mutations (`INSERT, UPDATE, DELETE`) are restricted exclusively to the backend service role or database administrator.
+- **`farmers`:** Accessible by the owning user (`auth_user_id = auth.uid()`) or during prototype onboarding when `auth_user_id IS NULL`.
+- **`farms`, `applications`, `farm_transactions`:** Read and write permitted only when `farmer_id` resolves to the authenticated farmer (`auth_user_id = auth.uid()` or matching session ID). Service role maintains administrative access.
 
 ---
 
