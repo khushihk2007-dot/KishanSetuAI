@@ -4,7 +4,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 const geminiApiKey = process.env.GEMINI_API_KEY;
-const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+const geminiModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
 const isGeminiConfigured = Boolean(
   geminiApiKey &&
