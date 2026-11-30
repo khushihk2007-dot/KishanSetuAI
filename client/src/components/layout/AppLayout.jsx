@@ -5,20 +5,22 @@ import { Footer } from './Footer.jsx';
 
 export function AppLayout() {
   return (
-    <div className="min-h-screen flex flex-col bg-kisan-cream font-sans">
-      {/* Top Universal Navbar */}
+    <div className="min-h-screen bg-kisan-cream font-sans">
+      {/* Vertical Navigation Bar & Responsive Mobile Drawer */}
       <Navbar />
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-12">
-        <Outlet />
-      </main>
+      {/* Main Content Area Offset for Desktop Sidebar */}
+      <div className="flex flex-col min-h-screen lg:pl-64 xl:pl-72 transition-all">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-12">
+          <Outlet />
+        </main>
+
+        {/* Universal Footer */}
+        <Footer />
+      </div>
 
       {/* Mobile Bottom Navigation */}
       <MobileBottomNav />
-
-      {/* Universal Footer */}
-      <Footer />
     </div>
   );
 }
