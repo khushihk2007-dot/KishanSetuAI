@@ -2,6 +2,7 @@
   "name": "kisansetu-ai",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "KisanSetu AI - Multilingual, Voice-First Agricultural Assistance Platform",
   "workspaces": [
     "client",
@@ -13,6 +14,15 @@
     "dev:server": "npm run dev --workspace=server",
     "server": "npm start --workspace=server",
     "client": "npm run dev --workspace=client",
-    "build": "npm run build --workspace=client"
+    "build": "npm run build --workspace=client",
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "@supabase/supabase-js": "^2.47.10",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0"
   }
 }

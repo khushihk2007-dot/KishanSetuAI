@@ -13,17 +13,25 @@ const isGeminiConfigured = Boolean(
 );
 
 let ai = null;
-if (isGeminiConfigured) {
-  try {
-    ai = new GoogleGenAI({ apiKey: geminiApiKey });
-  } catch (error) {
-    console.warn('[Gemini Config] Failed to initialize GoogleGenAI client:', error.message);
+
+export function getAI() {
+  if (ai) return ai;
+  const key = process.env.GEMINI_API_KEY;
+  if (key && key.trim() !== '' && !key.includes('your_gemini_api_key')) {
+    try {
+      ai = new GoogleGenAI({ apiKey: key });
+    } catch (error) {
+      console.warn('[Gemini Config] Failed to initialize GoogleGenAI client:', error.message);
+    }
   }
+  return ai;
 }
+
+ai = getAI();
 
 export const geminiConfig = {
   apiKey: geminiApiKey || null,
-  isConfigured: isGeminiConfigured,
+  isConfigured: Boolean(process.env.GEMINI_API_KEY && !process.env.GEMINI_API_KEY.includes('your_gemini_api_key')),
   defaultModel: geminiModel,
 };
 

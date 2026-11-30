@@ -1,4 +1,4 @@
-import { ai, isGeminiConfigured, geminiModel } from '../config/gemini.js';
+import { ai, isGeminiConfigured, geminiModel, getAI } from '../config/gemini.js';
 
 const SYSTEM_INSTRUCTION = `
 You are KisanSetu AI, an empathetic, respectful, and expert agricultural voice assistant for Indian farmers.
@@ -29,7 +29,7 @@ const CANDIDATE_MODELS = [
  * Intelligent domain knowledge fallback for common agricultural queries
  * invoked if all external AI endpoints are temporarily unreachable.
  */
-function getDomainAgriculturalFallback(message, language = 'en-IN') {
+export function getDomainAgriculturalFallback(message, language = 'en-IN') {
   const q = (message || '').toLowerCase();
   const isKn = language === 'kn-IN' || language === 'kn';
   const isHi = language === 'hi-IN' || language === 'hi';
@@ -102,11 +102,10 @@ function getDomainAgriculturalFallback(message, language = 'en-IN') {
  * @returns {Promise<string>}
  */
 export async function generateAssistantResponse({ message, conversationHistory = [], language = 'en-IN' }) {
-  if (!isGeminiConfigured || !ai) {
-    const error = new Error('Gemini API is not configured on the server. Please set GEMINI_API_KEY in server/.env.');
-    error.code = 'GEMINI_NOT_CONFIGURED';
-    error.status = 503;
-    throw error;
+  const client = ai || getAI();
+  if (!client) {
+    console.warn('[Gemini Service] Gemini API key not configured or client uninitialized. Returning domain agricultural guidance.');
+    return getDomainAgriculturalFallback(message, language);
   }
 
   // Format historical messages into Gemini's multi-turn content format
@@ -149,7 +148,11 @@ export async function generateAssistantResponse({ message, conversationHistory =
 
   for (const modelName of modelsToTry) {
     try {
-      const aiCallPromise = ai.models.generateContent({
+      const client = ai || getAI();
+      if (!client) {
+        throw new Error('Gemini AI client not initialized. Check GEMINI_API_KEY.');
+      }
+      const aiCallPromise = client.models.generateContent({
         model: modelName,
         contents,
         config: {

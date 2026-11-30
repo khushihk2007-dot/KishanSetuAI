@@ -9,21 +9,27 @@ const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 let supabase = null;
 let isConfigured = false;
 
-if (supabaseUrl && supabaseServiceRoleKey && !supabaseUrl.includes('your-project-id')) {
-  try {
-    supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    });
-    isConfigured = true;
-  } catch (error) {
-    console.warn('[Supabase Config] Failed to initialize Supabase client:', error.message);
+function initSupabase() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (url && key && !url.includes('your-project-id')) {
+    try {
+      supabase = createClient(url, key, {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+        },
+      });
+      isConfigured = true;
+    } catch (error) {
+      console.warn('[Supabase Config] Failed to initialize Supabase client:', error.message);
+    }
+  } else {
+    console.info('[Supabase Config] SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not configured. Set them in Vercel Project Settings or server/.env.');
   }
-} else {
-  console.info('[Supabase Config] SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not configured yet. Set them in server/.env.');
 }
+
+initSupabase();
 
 /**
  * Health check helper to verify Supabase connectivity
@@ -31,10 +37,14 @@ if (supabaseUrl && supabaseServiceRoleKey && !supabaseUrl.includes('your-project
  */
 export async function checkDatabaseConnection() {
   if (!isConfigured || !supabase) {
+    initSupabase();
+  }
+
+  if (!isConfigured || !supabase) {
     return {
       connected: false,
       configured: false,
-      message: 'Supabase credentials are not configured in server/.env (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY required).',
+      message: 'Supabase credentials are not configured (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY required in Vercel Project Settings).',
     };
   }
 

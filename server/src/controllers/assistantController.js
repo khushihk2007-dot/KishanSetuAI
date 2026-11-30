@@ -1,4 +1,4 @@
-import { generateAssistantResponse } from '../services/geminiService.js';
+import { generateAssistantResponse, getDomainAgriculturalFallback } from '../services/geminiService.js';
 import { 
   processGuidedSchemeStep, 
   getSchemeSteps, 
@@ -167,23 +167,18 @@ export async function handleAssistantChat(req, res, next) {
       });
     }
 
-    // 8. Check Configuration for General Agricultural Knowledge
-    if (!isGeminiConfigured) {
-      return res.status(503).json({
-        success: false,
-        error: {
-          code: 'GEMINI_NOT_CONFIGURED',
-          message: 'Gemini API key is not configured on the server. Set GEMINI_API_KEY in server/.env to enable live AI responses.',
-        },
+    // 8. Process General AI Response (with Graceful Domain Fallback)
+    let responseText;
+    try {
+      responseText = await generateAssistantResponse({
+        message: cleanMsg,
+        conversationHistory,
+        language,
       });
+    } catch (aiErr) {
+      console.warn('[Assistant Controller] AI generation encountered issue, using domain fallback:', aiErr.message);
+      responseText = getDomainAgriculturalFallback(cleanMsg, language);
     }
-
-    // 4. Process General AI Response
-    const responseText = await generateAssistantResponse({
-      message: cleanMsg,
-      conversationHistory,
-      language,
-    });
 
     return res.status(200).json({
       success: true,
