@@ -35,6 +35,7 @@ import {
   submitDemoApplication 
 } from '../../services/api.js';
 import { saveStoredApplication } from '../../services/applicationStorage.js';
+import { getClientSchemeSteps, processClientGuidedStep } from '../../services/guidedSchemeHelper.js';
 
 export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
   const navigate = useNavigate();
@@ -97,46 +98,83 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
     }
   }, [transcript]);
 
-  // Load scheme-specific steps dynamically from backend
+  // Load scheme-specific steps dynamically from backend with resilient client fallback
   useEffect(() => {
     let isMounted = true;
+
+    // Immediately load resilient client steps so flow is instantly responsive
+    const localSteps = getClientSchemeSteps(scheme, farmer, currentLang);
+    if (localSteps && localSteps.length > 0) {
+      setSteps(localSteps);
+      const firstStep = localSteps[0];
+      const initialText = typeof firstStep.question === 'function' 
+        ? firstStep.question(farmer, scheme) 
+        : firstStep.question;
+
+      setConversation([
+        {
+          role: 'assistant',
+          text: initialText,
+          whyWeAsk: firstStep.whyWeAsk,
+          isRequired: firstStep.isRequired,
+        },
+      ]);
+    }
+
     async function loadSteps() {
       setStepsLoading(true);
       try {
         const res = await fetchSchemeApplicationSteps(scheme?.id, farmer?.id, currentLang);
         if (isMounted && res?.success && Array.isArray(res.steps) && res.steps.length > 0) {
           setSteps(res.steps);
-          setEligibilityEvaluation(res.initialEligibility);
-          
-          const firstStep = res.steps[0];
-          const initialText = typeof firstStep.question === 'function' 
-            ? firstStep.question(farmer, scheme) 
-            : firstStep.question;
-
-          setConversation([
-            {
-              role: 'assistant',
-              text: initialText,
-              whyWeAsk: firstStep.whyWeAsk,
-              isRequired: firstStep.isRequired,
-            },
-          ]);
+          if (res.initialEligibility) {
+            setEligibilityEvaluation(res.initialEligibility);
+          }
         }
       } catch (err) {
-        console.warn('Failed to load dynamic scheme steps, using fallback:', err.message);
+        console.warn('Backend scheme steps query error, keeping verified client steps:', err.message);
       } finally {
         if (isMounted) setStepsLoading(false);
       }
     }
-    if (scheme?.id) {
-      loadSteps();
-    }
+    loadSteps();
     return () => { isMounted = false; };
   }, [scheme?.id, farmer?.id, currentLang]);
 
   const currentStep = steps[currentStepIndex] || steps[0] || {};
   const isKn = currentLang === 'kn-IN' || currentLang === 'kn';
   const isHi = currentLang === 'hi-IN' || currentLang === 'hi';
+
+  // Explicit action to advance to next question or final review
+  const handleConfirmAndNext = async () => {
+    if (isProcessing) return;
+
+    const nextIdx = currentStepIndex + 1;
+    if (nextIdx < steps.length) {
+      setCurrentStepIndex(nextIdx);
+      const nextStepObj = steps[nextIdx];
+      const nextQ = typeof nextStepObj.question === 'function'
+        ? nextStepObj.question(farmer, scheme)
+        : nextStepObj.question;
+
+      setConversation((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          text: nextQ,
+          whyWeAsk: nextStepObj.whyWeAsk,
+          isRequired: nextStepObj.isRequired,
+        },
+      ]);
+
+      if (ttsSupported) {
+        speak(nextQ, { lang: currentLang });
+      }
+    } else {
+      // Last question confirmed: Transition to complete review
+      await handleProceedToReview();
+    }
+  };
 
   // Safe Eligibility Re-evaluation when transitioning to Review
   const handleProceedToReview = async () => {
@@ -160,7 +198,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
 
   // Save incomplete application as draft
   const handleSaveDraft = async () => {
-    setSaveStatus('Saving draft to Supabase...');
+    setSaveStatus('Saving draft to database...');
     try {
       const res = await saveApplicationDraft({
         id: applicationId,
@@ -186,6 +224,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
   };
 
   // Handle submitting user answer to AI assistant
+  // IMPORTANT: Submitting a message in chat MUST NEVER auto-navigate to the next page!
   const handleSendMessage = async (customText = null) => {
     const textToSend = customText || inputMessage;
     if (!textToSend || textToSend.trim().length === 0 || isProcessing) return;
@@ -202,81 +241,90 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
     setIsProcessing(true);
 
     try {
+      let stepResult = null;
+
       // 2. Call backend guided scheme step API
-      const response = await sendGuidedSchemeStep({
-        scheme,
-        userMessage: textToSend.trim(),
-        currentStepIndex,
-        collectedData: applicationData,
-        farmerProfile: farmer,
-        language: currentLang,
-      });
+      try {
+        const response = await sendGuidedSchemeStep({
+          scheme,
+          userMessage: textToSend.trim(),
+          currentStepIndex,
+          collectedData: applicationData,
+          farmerProfile: farmer,
+          language: currentLang,
+        });
+        if (response?.success && response.data) {
+          stepResult = response.data;
+        }
+      } catch (backendErr) {
+        console.warn('Backend assistant network unavailable, using client processor:', backendErr.message);
+      }
 
-      if (response?.success && response.data) {
-        const { 
-          updatedData, 
-          nextStepIndex, 
-          isComplete, 
-          replyText, 
-          whyWeAsk, 
-          isRequired,
-          eligibilityEvaluation: newEval 
-        } = response.data;
+      // 3. If backend didn't respond or failed, use intelligent client-side processing
+      if (!stepResult) {
+        stepResult = processClientGuidedStep({
+          scheme,
+          userMessage: textToSend.trim(),
+          currentStepIndex,
+          collectedData: applicationData,
+          farmerProfile: farmer,
+          language: currentLang,
+          steps,
+        });
+      }
 
-        // Update form state with newly extracted data
+      const { 
+        updatedData, 
+        replyText, 
+        whyWeAsk, 
+        isRequired,
+        eligibilityEvaluation: newEval 
+      } = stepResult;
+
+      // Update form state with newly extracted data (form updates in real time)
+      if (updatedData) {
         setApplicationData((prev) => ({
           ...prev,
           ...updatedData,
         }));
-
-        if (newEval) {
-          setEligibilityEvaluation(newEval);
-        }
-
-        // Add assistant reply to chat
-        setConversation((prev) => [
-          ...prev,
-          { 
-            role: 'assistant', 
-            text: replyText,
-            whyWeAsk,
-            isRequired,
-          },
-        ]);
-
-        // Speak reply using Web Speech Synthesis
-        if (ttsSupported) {
-          speak(replyText, { lang: currentLang });
-        }
-
-        if (isComplete) {
-          // All questions gathered; transition to review
-          setCurrentStepIndex(steps.length);
-          setTimeout(() => {
-            handleProceedToReview();
-          }, 1500);
-        } else {
-          setCurrentStepIndex(nextStepIndex);
-        }
       }
+
+      if (newEval) {
+        setEligibilityEvaluation(newEval);
+      }
+
+      // Add assistant reply to chat (user stays on current step)
+      setConversation((prev) => [
+        ...prev,
+        { 
+          role: 'assistant', 
+          text: replyText,
+          whyWeAsk: whyWeAsk || currentStep?.whyWeAsk,
+          isRequired: isRequired !== undefined ? isRequired : currentStep?.isRequired,
+        },
+      ]);
+
+      // Speak reply using Web Speech Synthesis
+      if (ttsSupported && replyText) {
+        speak(replyText, { lang: currentLang });
+      }
+
     } catch (err) {
       console.error('Error during guided step:', err);
+      // Fallback friendly reply without generic repetition
+      const fallbackReply = isKn
+        ? `ಧನ್ಯವಾದಗಳು. ನಿಮ್ಮ ಮಾಹಿತಿಯನ್ನು ನಮೂನೆಯಲ್ಲಿ ನವೀಕರಿಸಲಾಗಿದೆ. ಮುಂದಿನ ಪ್ರಶ್ನೆಗೆ ಮುಂದುವರಿಯಲು 'Confirm & Next Question' ಕ್ಲಿಕ್ ಮಾಡಿ.`
+        : isHi
+        ? `धन्यवाद। आपकी जानकारी फ़ॉर्म में अपडेट कर दी गई है। अगले प्रश्न पर जाने के लिए 'Confirm & Next Question' पर क्लिक करें।`
+        : `Thank you. I have recorded your response in the form on the right. When you are ready, please click "Confirm & Next Question".`;
+
       setConversation((prev) => [
         ...prev,
         {
           role: 'assistant',
-          text: isKn 
-            ? 'ನಿಮ್ಮ ಉತ್ತರವನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ. ಮುಂದಿನ ಪರಿಶೀಲನಾ ವಿವರಕ್ಕೆ ಮುಂದುವರಿಯೋಣ. ಬಲಭಾಗದಲ್ಲಿರುವ ನಮೂನೆಯನ್ನು ಪರಿಶೀಲಿಸಿ.' 
-            : isHi 
-            ? 'आपका उत्तर नोट कर लिया गया है। चलिए अगले सत्यापन विवरण पर चलते हैं। दाईं ओर दिए गए फ़ॉर्म को देखें।' 
-            : 'I noted your response. Let us proceed to the next verification detail. Please check the editable form on the right.',
+          text: fallbackReply,
         },
       ]);
-      if (currentStepIndex + 1 < steps.length) {
-        setCurrentStepIndex(currentStepIndex + 1);
-      } else {
-        handleProceedToReview();
-      }
     } finally {
       setIsProcessing(false);
     }
@@ -285,11 +333,13 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
   // Handle final demo submission
   const handleSubmitDemo = async () => {
     if (!farmerApproved) {
-      alert('Please check the confirmation box to approve your application before demo submission.');
+      alert(isKn ? 'ದಯವಿಟ್ಟು ಡೆಮೊ ಸಲ್ಲಿಕೆಗೂ ಮುನ್ನ ಅನುಮೋದನೆ ಚೆಕ್‌ಬಾಕ್ಸ್ ಆಯ್ಕೆಮಾಡಿ.' : isHi ? 'कृपया डेमो सबमिशन से पहले अनुमोदन चेकबॉक्स चुनें।' : 'Please check the confirmation box to approve your application before demo submission.');
       return;
     }
 
     setIsProcessing(true);
+    let finalResult = null;
+
     try {
       const res = await submitDemoApplication({
         id: applicationId,
@@ -303,57 +353,56 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
         },
       });
 
-      if (res?.success) {
-        setSubmissionResult(res);
-        setStage('submitted');
-        if (onSuccess) onSuccess(res.data);
-        return;
+      if (res?.success && res.data) {
+        finalResult = res;
       }
     } catch (err) {
       console.warn('Backend submission network unavailable, generating verifiable local demo receipt:', err.message);
     }
 
-    // Resilient fallback: Generate simulated application confirmation
-    const now = new Date();
-    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    const fallbackRef = `KS-SIM-${dateStr}-${rand}`;
+    if (!finalResult) {
+      // Resilient fallback: Generate simulated application confirmation
+      const now = new Date();
+      const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      const fallbackRef = `KS-SIM-${dateStr}-${rand}`;
 
-    const fallbackResult = {
-      success: true,
-      message: 'Application demo submission recorded successfully (simulated fallback).',
-      referenceNumber: fallbackRef,
-      isDemo: true,
-      disclaimer: 'Demo Submission — Not Submitted to Government Portal',
-      data: {
-        id: applicationId || `app-${rand}`,
-        reference_number: fallbackRef,
-        application_status: 'Demo Submitted',
-        government_schemes: {
-          scheme_name: scheme?.scheme_name || scheme?.en?.title || 'Verified Agricultural Scheme',
-          category: scheme?.category || 'Central Scheme',
-          department: scheme?.department || 'Department of Agriculture & Farmers Welfare',
+      finalResult = {
+        success: true,
+        message: 'Application demo submission recorded successfully (simulated mode).',
+        referenceNumber: fallbackRef,
+        isDemo: true,
+        disclaimer: 'Demo Submission — Not Submitted to Government Portal',
+        data: {
+          id: applicationId || `app-${rand}`,
+          reference_number: fallbackRef,
+          application_status: 'Demo Submitted',
+          government_schemes: {
+            scheme_name: scheme?.scheme_name || scheme?.en?.title || 'Verified Agricultural Scheme',
+            category: scheme?.category || 'Central Scheme',
+            department: scheme?.department || 'Department of Agriculture & Farmers Welfare',
+          },
+          farmers: {
+            full_name: farmer?.full_name || applicationData?.applicantName || 'Ramesh Patil',
+            phone: farmer?.phone || applicationData?.phone || '9876543210',
+            state: farmer?.state || applicationData?.state || 'Karnataka',
+            district: farmer?.district || applicationData?.district || 'Belagavi',
+          },
+          application_data: {
+            ...applicationData,
+            farmerDeclarationSigned: true,
+            approvedByFarmerAt: new Date().toISOString(),
+            eligibilityEvaluation,
+          },
+          created_at: new Date().toISOString(),
         },
-        farmers: {
-          full_name: farmer?.full_name || applicationData?.applicantName || 'Ramesh Patil',
-          phone: farmer?.phone || applicationData?.phone || '9876543210',
-          state: farmer?.state || applicationData?.state || 'Karnataka',
-          district: farmer?.district || applicationData?.district || 'Belagavi',
-        },
-        application_data: {
-          ...applicationData,
-          farmerDeclarationSigned: true,
-          approvedByFarmerAt: new Date().toISOString(),
-          eligibilityEvaluation,
-        },
-        created_at: new Date().toISOString(),
-      },
-    };
+      };
+    }
 
-    saveStoredApplication(fallbackResult.data);
-    setSubmissionResult(fallbackResult);
+    // Persist to local application storage
+    saveStoredApplication(finalResult.data);
+    setSubmissionResult(finalResult);
     setStage('submitted');
-    if (onSuccess) onSuccess(fallbackResult.data);
     setIsProcessing(false);
   };
 
@@ -596,10 +645,10 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
                 <span>{currentLang === 'kn-IN' ? 'ಮೈಕ್ರೊಫೋನ್ ಸಕ್ರಿಯವಾಗಿದೆ (kn-IN)' : currentLang === 'hi-IN' ? 'माइक्रोफ़ोन सक्रिय है (hi-IN)' : 'Microphone calibrated for Indian English (en-IN)'}</span>
                 <button
                   type="button"
-                  onClick={handleProceedToReview}
+                  onClick={handleConfirmAndNext}
                   className="font-bold text-kisan-green-800 hover:underline inline-flex items-center gap-1"
                 >
-                  <span>{t('workflow.nextQuestionButton', 'Review Application')}</span>
+                  <span>{currentStepIndex + 1 < steps.length ? (isKn ? 'ಮುಂದಿನ ಪ್ರಶ್ನೆಗೆ ದೃಢೀಕರಿಸಿ' : isHi ? 'पुष्टि करें एवं अगला प्रश्न' : 'Confirm & Next Question') : (isKn ? 'ಅರ್ಜಿ ಪರಿಶೀಲನೆಗೆ ಮುಂದುವರಿಯಿರಿ' : isHi ? 'आवेदन समीक्षा पर जाएं' : 'Proceed to Review')}</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
@@ -858,10 +907,10 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
             <div className="pt-2">
               <button
                 type="button"
-                onClick={handleProceedToReview}
+                onClick={handleConfirmAndNext}
                 className="w-full py-2.5 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-xs shadow-2xs transition flex items-center justify-center gap-2"
               >
-                <span>{t('workflow.nextQuestionButton', 'Preview Application & Eligibility Check')}</span>
+                <span>{currentStepIndex + 1 < steps.length ? (isKn ? 'ಖಚಿತಪಡಿಸಿ ಮತ್ತು ಮುಂದಿನ ಪ್ರಶ್ನೆ' : isHi ? 'पुष्टि करें और अगला प्रश्न' : 'Confirm & Next Question') : (isKn ? 'ಅರ್ಜಿ ಪೂರ್ಣ ಪರಿಶೀಲನೆ' : isHi ? 'आवेदन का पूर्ण पूर्वावलोकन' : 'Preview Application & Eligibility Check')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -1176,7 +1225,10 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
             <button
               type="button"
-              onClick={() => navigate('/applications')}
+              onClick={() => {
+                if (onSuccess) onSuccess(submissionResult?.data);
+                navigate('/applications');
+              }}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-xs shadow-2xs transition"
             >
               <span>{t('workflow.doneButton', 'View in Applications Tracker')}</span>
@@ -1184,7 +1236,10 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
             </button>
             <button
               type="button"
-              onClick={onCancel}
+              onClick={() => {
+                if (onSuccess) onSuccess(submissionResult?.data);
+                if (onCancel) onCancel();
+              }}
               className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-stone-300 text-xs font-bold text-stone-700 hover:bg-stone-50 transition"
             >
               {t('common.back', 'Back to Schemes')}

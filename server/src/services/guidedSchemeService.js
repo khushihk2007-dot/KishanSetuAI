@@ -817,126 +817,139 @@ export async function processGuidedSchemeStep({
 
   const steps = getSchemeSteps(scheme, farmerProfile, language);
   const step = steps[currentStepIndex] || steps[0];
+  const stepQuestion = typeof step.question === 'function'
+    ? step.question(farmerProfile, scheme)
+    : step.question;
+
+  const schemeTitle = scheme?.scheme_name || (isKn ? scheme?.kn?.title : isHi ? scheme?.hi?.title : scheme?.en?.title) || 'Government Scheme';
+
+  const trimmed = (userMessage || '').trim();
+  const isGreeting = /^(hello|hi|hey|namaste|namaskara|namaskar|vanakkam|pranam|halo|ನಮಸ್ಕಾರ|ಹಲೋ|नमस्ते|प्रणाम)\b/i.test(trimmed) || ['hi', 'hello', 'hey'].includes(trimmed.toLowerCase());
+  const isHelpQuery = /(help|explain|why|what is|how to|documents|process|ತಿಳಿಸಿ|ವಿವರಿಸಿ|ಏಕೆ|ಸಹಾಯ|ಮಾರ್ಗದರ್ಶನ|मदद|बताएं|क्यों|समझाएं)/i.test(trimmed);
+
   let extracted = {};
   let aiReply = null;
 
-  // 1. Try Gemini for smart extraction and conversational response with a 5-second timeout
-  if (isGeminiConfigured && ai && userMessage && userMessage.trim().length > 0) {
-    try {
-      const langPrompt = isKn
-        ? "CRITICAL: The farmer speaks Kannada. You MUST formulate acknowledgment strictly in natural, polite Kannada script (ಕನ್ನಡ ಲಿಪಿ). Return JSON with extracted field and Kannada acknowledgment."
-        : isHi
-        ? "CRITICAL: The farmer speaks Hindi. You MUST formulate acknowledgment strictly in natural, polite Hindi Devanagari script (देवनागरी लिपि). Return extracted field and Hindi acknowledgment."
-        : "In simple, warm, voice-friendly English (2 sentences max), acknowledge their answer and politely explain why the next detail is needed.";
+  // 1. Handle Greetings dynamically with conversational warmth and context
+  if (isGreeting) {
+    aiReply = isKn
+      ? `ನಮಸ್ಕಾರ! ಕಿಸಾನ್‌ಸೇತು AI ಗೆ ಸುಸ್ವಾಗತ. ನಾನು ನಿಮಗೆ "${schemeTitle}" ಯೋಜನೆಗೆ ಅರ್ಜಿ ಸಲ್ಲಿಸಲು ಸಹಾಯ ಮಾಡುತ್ತಿದ್ದೇನೆ. ನಾವು ಈಗ ಹಂತ ${currentStepIndex + 1} (${step.label}) ನಲ್ಲಿದ್ದೇವೆ. ${stepQuestion}`
+      : isHi
+      ? `नमस्ते! किसानसेतु AI में आपका स्वागत है। मैं "${schemeTitle}" योजना के आवेदन में आपका मार्गदर्शन कर रहा हूँ। अभी हम चरण ${currentStepIndex + 1} (${step.label}) पर हैं। ${stepQuestion}`
+      : `Hello! Welcome to KisanSetu AI. I am here to assist you with applying for "${schemeTitle}". We are currently on Step ${currentStepIndex + 1} (${step.label}). ${stepQuestion}`;
+  } 
+  // 2. Handle Help / Clarification queries by explaining whyWeAsk
+  else if (isHelpQuery) {
+    aiReply = isKn
+      ? `"${schemeTitle}" ಮಾರ್ಗಸೂಚಿಗಳ ಪ್ರಕಾರ: ${step.whyWeAsk} ದಯವಿಟ್ಟು ನಿಮ್ಮ ಉತ್ತರವನ್ನು ತಿಳಿಸಿ: ${stepQuestion}`
+      : isHi
+      ? `"${schemeTitle}" के नियमों के अनुसार: ${step.whyWeAsk} कृपया अपना उत्तर बताएं: ${stepQuestion}`
+      : `Under official guidelines for "${schemeTitle}": ${step.whyWeAsk} Please share: ${stepQuestion}`;
+  } 
+  // 3. User provided input / response: Process extraction with Gemini or deterministic logic
+  else {
+    if (isGeminiConfigured && ai && trimmed.length > 0) {
+      try {
+        const langPrompt = isKn
+          ? "CRITICAL: The farmer speaks Kannada. Formulate acknowledgment strictly in natural, polite Kannada script (ಕನ್ನಡ ಲಿಪಿ). If valid data is found, acknowledge it specifically and tell them the form on the right is updated. If the input is unclear, politely ask for clarification."
+          : isHi
+          ? "CRITICAL: The farmer speaks Hindi. Formulate acknowledgment strictly in natural, polite Hindi Devanagari script (देवनागरी लिपि). If valid data is found, acknowledge it specifically and tell them the form on the right is updated. If the input is unclear, politely ask for clarification."
+          : "In simple, warm, conversational English (2 sentences max), acknowledge their answer specifically, state that the form on the right has been updated, and invite them to review and confirm when ready.";
 
-      const prompt = `
-You are KisanSetu AI guiding an Indian farmer through an application for "${scheme?.scheme_name || 'Government Scheme'}".
+        const prompt = `
+You are KisanSetu AI guiding an Indian farmer through an application for "${schemeTitle}".
 Scheme Category: ${scheme?.category || 'General Agriculture'}.
-Department: ${scheme?.department || 'Department of Agriculture'}.
-Current Step: "${step.label}".
+Current Step (${currentStepIndex + 1} of ${steps.length}): "${step.label}".
+Question asked: "${stepQuestion}".
 Why this is requested: "${step.whyWeAsk}".
 Requirement: ${step.isRequired ? 'Mandatory' : 'Optional'}.
-User's spoken/typed response: "${userMessage}".
-Current collected data: ${JSON.stringify(collectedData)}.
+User's message: "${userMessage}".
+Current collected form data: ${JSON.stringify(collectedData)}.
 
 Task:
-1. Extract the specific detail asked for (e.g. ${step.fieldKey}) from the user's response.
-2. ${langPrompt}
+1. Determine if the user's message provides the requested information (${step.fieldKey}) or related details.
+2. If yes, extract it in "extracted". If no or unclear, keep "extracted" empty: {}.
+3. ${langPrompt}
 
-Return ONLY a valid JSON object:
+Return ONLY valid JSON:
 {
   "extracted": { "${step.fieldKey}": "parsed value" },
-  "acknowledgment": "Polite voice-friendly acknowledgment"
+  "acknowledgment": "Polite conversational acknowledgment"
 }
 `;
 
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('AI extraction timed out after 5 seconds')), 5000)
-      );
+        const timeoutPromise = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('AI extraction timed out after 5 seconds')), 5000)
+        );
 
-      const aiCallPromise = ai.models.generateContent({
-        model: geminiModel,
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        config: {
-          responseMimeType: 'application/json',
-          temperature: 0.2,
-          maxOutputTokens: 300,
-        },
-      });
+        const aiCallPromise = ai.models.generateContent({
+          model: geminiModel,
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          config: {
+            responseMimeType: 'application/json',
+            temperature: 0.2,
+            maxOutputTokens: 300,
+          },
+        });
 
-      const resp = await Promise.race([aiCallPromise, timeoutPromise]);
-      const parsed = JSON.parse(resp.text);
-      if (parsed.extracted && typeof parsed.extracted === 'object') {
-        extracted = parsed.extracted;
+        const resp = await Promise.race([aiCallPromise, timeoutPromise]);
+        const parsed = JSON.parse(resp.text);
+        if (parsed.extracted && typeof parsed.extracted === 'object') {
+          // Remove empty or null values
+          for (const [k, v] of Object.entries(parsed.extracted)) {
+            if (v && v !== 'null' && v !== 'undefined') {
+              extracted[k] = v;
+            }
+          }
+        }
+        if (parsed.acknowledgment && parsed.acknowledgment.trim().length > 0) {
+          aiReply = parsed.acknowledgment.trim();
+        }
+      } catch (err) {
+        console.warn('[Guided Assistant] Gemini call failed or timed out, using scheme-specific fallback:', err.message);
       }
-      if (parsed.acknowledgment) {
-        aiReply = parsed.acknowledgment;
+    }
+
+    // Deterministic fallback extraction if Gemini was offline or didn't extract
+    if (Object.keys(extracted).length === 0 && trimmed.length > 0) {
+      if (typeof step.extractFields === 'function') {
+        extracted = step.extractFields(trimmed);
+      } else {
+        extracted = { [step.fieldKey]: trimmed };
       }
-    } catch (err) {
-      console.warn('[Guided Assistant] Gemini call failed or timed out, using scheme-specific fallback:', err.message);
+    }
+
+    // Default conversational acknowledgment if not provided by Gemini
+    if (!aiReply) {
+      const extractedVal = extracted[step.fieldKey];
+      const summaryText = extractedVal !== undefined ? `"${extractedVal}"` : step.label;
+      aiReply = isKn
+        ? `ಧನ್ಯವಾದಗಳು! ${step.label} ಗಾಗಿ ನಿಮ್ಮ ವಿವರವನ್ನು (${summaryText}) ದಾಖಲಿಸಲಾಗಿದೆ ಮತ್ತು ಬಲಭಾಗದ ನಮೂನೆಯಲ್ಲಿ ನವೀಕರಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ, ಮತ್ತು ಮುಂದಿನ ಪ್ರಶ್ನೆಗೆ ಹೋಗಲು 'Confirm & Next Question' ಕ್ಲಿಕ್ ಮಾಡಿ.`
+        : isHi
+        ? `धन्यवाद! ${step.label} के लिए आपका विवरण (${summaryText}) नोट कर लिया गया है और दाईं ओर के फ़ॉर्म में अपडेट कर दिया गया है। कृपया विवरण की समीक्षा करें और अगले प्रश्न पर जाने के लिए 'Confirm & Next Question' पर क्लिक करें।`
+        : `Thank you! I have noted ${summaryText} for ${step.label} and updated the form on the right. Please review the details, and click "Confirm & Next Question" when you are ready to proceed.`;
     }
   }
 
-  // 2. Deterministic scheme-specific fallback extraction
-  if (Object.keys(extracted).length === 0 && userMessage) {
-    if (typeof step.extractFields === 'function') {
-      extracted = step.extractFields(userMessage);
-    } else {
-      extracted = { [step.fieldKey]: userMessage.trim() };
-    }
-  }
-
-  // Merge extracted data
+  // Merge newly extracted data into form state
   const updatedData = {
     ...collectedData,
     ...extracted,
     lastUpdated: new Date().toISOString(),
   };
 
-  // Determine next step
-  const nextStepIndex = currentStepIndex + 1;
-  const isComplete = nextStepIndex >= steps.length;
-
-  let nextQuestion = '';
-  let nextWhy = '';
-  if (!isComplete) {
-    const nextStepObj = steps[nextStepIndex];
-    nextQuestion = typeof nextStepObj.question === 'function' 
-      ? nextStepObj.question(farmerProfile, scheme) 
-      : nextStepObj.question;
-    nextWhy = nextStepObj.whyWeAsk;
-  }
-
-  // Final reply text
-  const completeMsg = isKn
-    ? `ಧನ್ಯವಾದಗಳು! ${scheme?.scheme_name || 'ಈ ಯೋಜನೆಗೆ'} ಅಗತ್ಯವಿರುವ ಎಲ್ಲಾ ವಿವರಗಳನ್ನು ಸಂಗ್ರಹಿಸಲಾಗಿದೆ. ದಯವಿಟ್ಟು ಕೆಳಗೆ ನಿಮ್ಮ ಸಂಪೂರ್ಣ ಅರ್ಜಿಯನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಡೆಮೊ ಸಲ್ಲಿಕೆಗೆ ಅನುಮೋದನೆ ನೀಡಿ.`
-    : isHi
-    ? `धन्यवाद! ${scheme?.scheme_name || 'इस योजना'} के लिए सभी आवश्यक विवरण एकत्र कर लिए गए हैं। कृपया नीचे अपने आवेदन का पूर्वावलोकन देखें और डेमो सबमिशन के लिए अनुमोदन दें।`
-    : `Thank you! All required details for ${scheme?.scheme_name || 'this scheme'} have been gathered. Please review your complete application summary below and approve for demo submission.`;
-
-  let finalReply = '';
-  if (aiReply) {
-    finalReply = isComplete
-      ? `${aiReply} ${completeMsg}`
-      : `${aiReply} ${nextQuestion}`;
-  } else {
-    finalReply = isComplete
-      ? completeMsg
-      : nextQuestion;
-  }
-
-  // Calculate safe eligibility status
+  // Safe eligibility evaluation
   const eligibilityEvaluation = determineApplicationEligibility(scheme, updatedData, farmerProfile, language);
 
   return {
     updatedData,
     currentStepIndex,
-    nextStepIndex: isComplete ? currentStepIndex : nextStepIndex,
-    isComplete,
-    replyText: finalReply,
-    nextStepLabel: isComplete ? 'Complete Application Preview' : steps[nextStepIndex]?.label,
-    whyWeAsk: isComplete ? null : nextWhy,
-    isRequired: isComplete ? null : steps[nextStepIndex]?.isRequired,
+    suggestedNextStepIndex: currentStepIndex + 1 < steps.length ? currentStepIndex + 1 : currentStepIndex,
+    isComplete: false, // Step completion requires explicit farmer confirmation
+    replyText: aiReply,
+    currentStepLabel: step.label,
+    whyWeAsk: step.whyWeAsk,
+    isRequired: step.isRequired,
     totalSteps: steps.length,
     eligibilityEvaluation,
   };
