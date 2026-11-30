@@ -2,7 +2,8 @@ import express from 'express';
 import { 
   handleAssistantChat, 
   getAssistantStatus, 
-  handleGuidedSchemeStep 
+  handleGuidedSchemeStep,
+  getSchemeApplicationSteps
 } from '../controllers/assistantController.js';
 
 const router = express.Router();
@@ -13,6 +14,7 @@ const router = express.Router();
  */
 router.post('/chat', handleAssistantChat);
 router.post('/guided-scheme-step', handleGuidedSchemeStep);
+router.get('/scheme-steps', getSchemeApplicationSteps);
 
 /**
  * @route   GET /api/assistant/status

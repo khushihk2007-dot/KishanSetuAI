@@ -59,14 +59,22 @@ export function useSpeechSynthesis() {
     utterance.rate = 0.95; // Slightly measured pacing for clarity
     utterance.pitch = 1.0;
 
-    // Select Indian English voice if available, fallback to any English
+    // Select voice matching the language requested
     if (voices.length > 0) {
-      const indianVoice = voices.find((v) => v.lang === 'en-IN' || v.name.includes('India'));
-      const englishVoice = voices.find((v) => v.lang.startsWith('en'));
-      if (indianVoice) {
+      const targetPrefix = (lang || 'en-IN').slice(0, 2).toLowerCase();
+      const exactVoice = voices.find((v) => v.lang && v.lang.toLowerCase() === lang.toLowerCase());
+      const prefixVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(targetPrefix));
+      const indianVoice = voices.find((v) => v.lang === 'en-IN' || v.name.toLowerCase().includes('india'));
+      const fallbackVoice = voices.find((v) => v.lang && v.lang.startsWith('en'));
+
+      if (exactVoice) {
+        utterance.voice = exactVoice;
+      } else if (prefixVoice) {
+        utterance.voice = prefixVoice;
+      } else if (targetPrefix === 'en' && indianVoice) {
         utterance.voice = indianVoice;
-      } else if (englishVoice) {
-        utterance.voice = englishVoice;
+      } else if (fallbackVoice) {
+        utterance.voice = fallbackVoice;
       }
     }
 

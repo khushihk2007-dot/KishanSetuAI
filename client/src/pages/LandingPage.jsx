@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { 
   Mic, 
   ArrowRight, 
@@ -19,6 +20,8 @@ import {
 import { VoiceAssistantPanel } from '../components/voice/VoiceAssistantPanel.jsx';
 
 export default function LandingPage() {
+  const { t } = useTranslation();
+
   return (
     <div className="space-y-16 sm:space-y-24 py-4 sm:py-8">
       
@@ -27,17 +30,17 @@ export default function LandingPage() {
         {/* Top Announcement Pill */}
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-kisan-green-100/70 border border-kisan-green-300 text-xs font-bold text-kisan-green-900 shadow-2xs">
           <Sparkles className="w-3.5 h-3.5 text-kisan-amber-600" />
-          <span>Multilingual Voice-First Agricultural Assistance</span>
+          <span>{t('landing.heroBadge', 'Empowering Indian Farmers with Voice AI')}</span>
         </div>
 
         {/* Main Headline */}
         <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-stone-900 tracking-tight leading-[1.15]">
-          Bridging Government Services & Farm Intelligence for <span className="text-kisan-green-700 underline decoration-kisan-amber-500 decoration-wavy decoration-2">Every Indian Farmer</span>
+          {t('landing.heroTitle', 'Bridging Farmers to Subsidies & Exact Farm Profits')}
         </h1>
 
         {/* Subtitle */}
         <p className="text-base sm:text-xl text-stone-600 max-w-2xl mx-auto leading-relaxed font-normal">
-          No complex web forms or confusing portal paperwork. Speak naturally in your own words to discover subsidies, fill application drafts, log farm expenses, and check mandi rates.
+          {t('landing.heroSubtitle', 'Speak in your native language to discover verified government schemes, draft applications automatically, and track every rupee of crop expenses.')}
         </p>
 
         {/* CTA Actions */}
@@ -46,7 +49,7 @@ export default function LandingPage() {
             to="/dashboard"
             className="w-full sm:w-auto px-8 py-4 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-base shadow-lg shadow-kisan-green-700/25 transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-2"
           >
-            <span>Start with KisanSetu</span>
+            <span>{t('landing.ctaDashboard', 'Open Farmer Dashboard')}</span>
             <ArrowRight className="w-5 h-5" />
           </Link>
           <a
@@ -54,7 +57,7 @@ export default function LandingPage() {
             className="w-full sm:w-auto px-6 py-4 rounded-xl bg-white hover:bg-stone-50 border border-stone-300 text-stone-700 font-bold text-base transition flex items-center justify-center gap-2 shadow-2xs"
           >
             <Mic className="w-5 h-5 text-kisan-green-700" />
-            <span>Try Voice Assistant</span>
+            <span>{t('landing.ctaVoice', 'Start Voice Assistant')}</span>
           </a>
         </div>
 
@@ -62,15 +65,15 @@ export default function LandingPage() {
         <div className="pt-4 flex flex-wrap items-center justify-center gap-6 text-xs text-stone-500 font-medium">
           <span className="flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-kisan-green-600" />
-            Deterministic Financial Math
+            {t('landing.feature3Title', 'Exact Profit Bookkeeping')}
           </span>
           <span className="flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-kisan-green-600" />
-            Voice Draft Readback Verification
+            {t('landing.feature2Title', 'Voice-Guided Applications')}
           </span>
           <span className="flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-kisan-green-600" />
-            Zero Secret Key Exposure
+            {t('landing.statLanguageLabel', 'Zero Literacy Barriers in 3 Languages')}
           </span>
         </div>
       </section>
@@ -79,23 +82,23 @@ export default function LandingPage() {
       <section id="assistant-preview" className="max-w-3xl mx-auto px-4">
         <div className="text-center space-y-2 mb-6">
           <h2 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
-            Designed for Spoken Conversations
+            {t('dashboard.voiceSectionTitle', 'Voice & Text Assistant')}
           </h2>
           <p className="text-sm text-stone-600 max-w-lg mx-auto">
-            Experience our voice-first interaction design. Farmers tap the microphone, speak their intent, and review confirmed records.
+            {t('voice.subtitle', 'Agricultural guidance, scheme discovery & farm bookkeeping')}
           </p>
         </div>
         <VoiceAssistantPanel />
       </section>
 
-      {/* 3. The Two Core Capabilities */}
+      {/* 3. The Core Capabilities */}
       <section className="max-w-6xl mx-auto px-4 space-y-8">
         <div className="text-center space-y-2">
           <h2 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
-            Two Essential Systems in One Unified Platform
+            {t('dashboard.quickAccessTitle', 'Quick Access Systems')}
           </h2>
           <p className="text-sm text-stone-600 max-w-xl mx-auto">
-            Both systems share one unified farmer profile, eliminating redundant data entry across landholdings, crop cycles, and subsidies.
+            {t('landing.feature1Desc', 'Schemes matched precisely to your landholding size, crop varieties, and irrigation methods with complete transparency.')}
           </p>
         </div>
 
@@ -108,24 +111,20 @@ export default function LandingPage() {
                 <ScrollText className="w-6 h-6" />
               </div>
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-kisan-green-700">System A</span>
-                <h3 className="text-xl font-bold text-stone-900 mt-0.5">Government Services & Application Automation</h3>
+                <span className="text-xs font-bold uppercase tracking-wider text-kisan-green-700">{t('common.systemA', 'System A')}</span>
+                <h3 className="text-xl font-bold text-stone-900 mt-0.5">{t('schemes.title', 'Government Scheme Discovery')}</h3>
               </div>
               <p className="text-sm text-stone-600 leading-relaxed">
-                Demystify agricultural welfare schemes. The assistant matches your land size and crops to scheme rules, guides voice form filling, reads back the draft, and issues a traceable reference number.
+                {t('schemes.subtitle', 'Discover verified central and state agricultural subsidies matched against your landholding size and crops.')}
               </p>
               <ul className="space-y-2 pt-2 text-xs text-stone-700">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-kisan-green-600 shrink-0 mt-0.5" />
-                  <span><strong>Eligibility Audit:</strong> Clear explanations of why you qualify or what is missing.</span>
+                  <span><strong>{t('schemes.eligibilityRules', 'Eligibility Criteria')}:</strong> {t('schemes.noticeDesc')}</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-kisan-green-600 shrink-0 mt-0.5" />
-                  <span><strong>Voice Draft Generation:</strong> Answers converted into structured official fields.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-kisan-green-600 shrink-0 mt-0.5" />
-                  <span><strong>Readback & Consent:</strong> Assistant reads draft back before simulated submission.</span>
+                  <span><strong>{t('landing.feature2Title', 'Voice-Guided Applications')}:</strong> {t('landing.feature2Desc')}</span>
                 </li>
               </ul>
             </div>
@@ -135,7 +134,7 @@ export default function LandingPage() {
                 to="/schemes"
                 className="inline-flex items-center gap-1.5 text-sm font-bold text-kisan-green-700 hover:text-kisan-green-800 transition group"
               >
-                <span>Explore Government Schemes</span>
+                <span>{t('schemes.title', 'Explore Government Schemes')}</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
             </div>
@@ -149,23 +148,19 @@ export default function LandingPage() {
               </div>
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-kisan-amber-700">System B</span>
-                <h3 className="text-xl font-bold text-stone-900 mt-0.5">Farmer Management & Agricultural Intelligence</h3>
+                <h3 className="text-xl font-bold text-stone-900 mt-0.5">{t('finance.title', 'Farm Financial Ledger')}</h3>
               </div>
               <p className="text-sm text-stone-600 leading-relaxed">
-                A conversational financial ledger and agronomic advisory. Say <em>"Spent ₹2,000 on seeds"</em> and let server math calculate your true crop-wise profit and loss without hallucinated calculations.
+                {t('finance.subtitle', 'Track season-wise income and expenses with exact decimal precision to calculate true farm profitability.')}
               </p>
               <ul className="space-y-2 pt-2 text-xs text-stone-700">
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-kisan-amber-600 shrink-0 mt-0.5" />
-                  <span><strong>Voice Ledger:</strong> Extract amount, category, and crop from everyday speech.</span>
+                  <span><strong>{t('finance.recordTransaction', 'Record Transaction')}:</strong> {t('finance.exactArithmeticNotice')}</span>
                 </li>
                 <li className="flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 text-kisan-amber-600 shrink-0 mt-0.5" />
-                  <span><strong>Deterministic Math:</strong> Pure server arithmetic ensures 100% accounting accuracy.</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-kisan-amber-600 shrink-0 mt-0.5" />
-                  <span><strong>Agri Intelligence:</strong> Verified district weather forecasts and APMC mandi rates.</span>
+                  <span><strong>{t('intelligence.title', 'Agri Intel')}:</strong> {t('intelligence.subtitle')}</span>
                 </li>
               </ul>
             </div>
@@ -175,7 +170,7 @@ export default function LandingPage() {
                 to="/finance"
                 className="inline-flex items-center gap-1.5 text-sm font-bold text-kisan-amber-700 hover:text-kisan-amber-800 transition group"
               >
-                <span>View Financial Assistant</span>
+                <span>{t('dashboard.cardFinanceAction', 'View Ledger')}</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
             </div>
@@ -187,12 +182,14 @@ export default function LandingPage() {
       {/* 4. Three-Step How It Works */}
       <section className="max-w-5xl mx-auto px-4 bg-stone-100/70 rounded-3xl p-8 sm:p-12 border border-stone-200">
         <div className="text-center space-y-2 mb-10">
-          <span className="text-xs font-bold uppercase tracking-wider text-kisan-green-800">Intuitive Workflow</span>
+          <span className="text-xs font-bold uppercase tracking-wider text-kisan-green-800">
+            {t('workflow.headerTitle', 'Guided Scheme Application')}
+          </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
-            How KisanSetu AI Works
+            {t('common.appName', 'KisanSetu AI')}
           </h2>
           <p className="text-sm text-stone-600 max-w-lg mx-auto">
-            A simple three-step process built to respect your time and digital literacy.
+            {t('workflow.headerSubtitle', 'One question at a time voice-assisted application with live field extraction.')}
           </p>
         </div>
 
@@ -203,9 +200,9 @@ export default function LandingPage() {
             <div className="w-10 h-10 rounded-full bg-kisan-green-700 text-white font-bold text-base flex items-center justify-center">
               1
             </div>
-            <h3 className="font-bold text-stone-900 text-base">Speak or Type</h3>
+            <h3 className="font-bold text-stone-900 text-base">{t('workflow.speakYourAnswer', 'Speak or Type')}</h3>
             <p className="text-xs text-stone-600 leading-relaxed">
-              Press the large microphone and talk about your needs: asking about a scheme, logging farm costs, or checking weather warnings.
+              {t('voice.tapToSpeak', 'Tap microphone to speak')}
             </p>
           </div>
 
@@ -214,9 +211,9 @@ export default function LandingPage() {
             <div className="w-10 h-10 rounded-full bg-kisan-green-700 text-white font-bold text-base flex items-center justify-center">
               2
             </div>
-            <h3 className="font-bold text-stone-900 text-base">Get Assistance</h3>
+            <h3 className="font-bold text-stone-900 text-base">{t('landing.feature1Title', 'Dynamic Scheme Matching')}</h3>
             <p className="text-xs text-stone-600 leading-relaxed">
-              Our backend AI parses your intent, checks your landholding profile, and fetches verified scheme rules or mandi data.
+              {t('landing.feature1Desc')}
             </p>
           </div>
 
@@ -225,26 +222,26 @@ export default function LandingPage() {
             <div className="w-10 h-10 rounded-full bg-kisan-green-700 text-white font-bold text-base flex items-center justify-center">
               3
             </div>
-            <h3 className="font-bold text-stone-900 text-base">Review & Approve</h3>
+            <h3 className="font-bold text-stone-900 text-base">{t('workflow.reviewTitle', 'Review & Approve')}</h3>
             <p className="text-xs text-stone-600 leading-relaxed">
-              The assistant reads back summaries for verification. No application or transaction is recorded without your explicit approval.
+              {t('workflow.reviewSubtitle')}
             </p>
           </div>
 
         </div>
       </section>
 
-      {/* 5. Accessibility & Multilingual Roadmap */}
+      {/* 5. Multilingual Roadmap & Language Selector Banner */}
       <section className="max-w-4xl mx-auto px-4 text-center space-y-4">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-kisan-amber-50 text-kisan-amber-800 text-xs font-semibold border border-kisan-amber-200">
           <Languages className="w-3.5 h-3.5" />
-          <span>Accessibility & Language Architecture</span>
+          <span>{t('nav.language', 'Language Support')}</span>
         </div>
         <h2 className="text-2xl sm:text-3xl font-extrabold text-stone-900 tracking-tight">
-          Built for All Indian Farmers
+          {t('landing.statLanguageLabel', 'Zero Literacy Barriers in 3 Languages')}
         </h2>
         <p className="text-sm text-stone-600 max-w-xl mx-auto leading-relaxed">
-          KisanSetu AI begins with an Indian English voice interface with oversized touch targets (&gt;48px) and high-contrast styling. Our architecture is designed for plug-and-play expansion to <strong>Kannada, Hindi, Telugu, and Tamil</strong> via BHASHINI in future iterations.
+          {t('landing.heroSubtitle')}
         </p>
 
         <div className="pt-4">
@@ -252,7 +249,7 @@ export default function LandingPage() {
             to="/dashboard"
             className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-sm shadow-md transition"
           >
-            <span>Open Farmer Dashboard</span>
+            <span>{t('landing.ctaDashboard', 'Open Farmer Dashboard')}</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { 
   ScrollText, 
   Search, 
@@ -7,17 +8,15 @@ import {
   ShieldCheck, 
   CheckCircle2, 
   AlertCircle, 
-  ArrowRight,
-  ExternalLink,
-  FileText,
-  Sparkles,
-  Mic,
-  X,
-  Info,
-  ChevronRight,
-  RefreshCw,
-  Building2,
-  Calendar
+  ArrowRight, 
+  ExternalLink, 
+  FileText, 
+  Sparkles, 
+  Mic, 
+  X, 
+  Info, 
+  RefreshCw, 
+  Building2 
 } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader.jsx';
 import { EmptyState } from '../components/common/EmptyState.jsx';
@@ -25,16 +24,18 @@ import { LoadingState } from '../components/common/LoadingState.jsx';
 import { fetchSchemes } from '../services/api.js';
 import { useFarmer } from '../context/FarmerContext.jsx';
 import { VoiceSchemeApplicationFlow } from '../components/schemes/VoiceSchemeApplicationFlow.jsx';
+import { formatCurrency } from '../utils/formatters.js';
 
-const SCHEME_CATEGORIES = [
-  'All Categories',
-  'Direct Income Support',
-  'Irrigation & Water',
-  'Crop Insurance',
-  'Farm Mechanization'
+const CATEGORY_KEYS = [
+  { id: 'All Categories', key: 'schemes.allCategories', defaultLabel: 'All Categories' },
+  { id: 'Direct Income Support', key: 'schemes.catDirectIncome', defaultLabel: 'Direct Income Support' },
+  { id: 'Irrigation & Water', key: 'schemes.catIrrigation', defaultLabel: 'Irrigation & Water' },
+  { id: 'Crop Insurance', key: 'schemes.catInsurance', defaultLabel: 'Crop Insurance' },
+  { id: 'Farm Mechanization', key: 'schemes.catMechanization', defaultLabel: 'Farm Mechanization' },
 ];
 
 export default function SchemesPage() {
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { farmer } = useFarmer();
   const [schemes, setSchemes] = useState([]);
@@ -69,27 +70,22 @@ export default function SchemesPage() {
   };
 
   useEffect(() => {
-    // Debounce search slightly
     const timer = setTimeout(() => {
       loadSchemes();
     }, 250);
     return () => clearTimeout(timer);
   }, [selectedCategory, searchQuery]);
 
-  const handleStartApplication = (scheme) => {
-    navigate(`/applications?schemeId=${scheme.id}&schemeName=${encodeURIComponent(scheme.scheme_name)}`);
-  };
-
   return (
     <div className="space-y-6">
       {/* Page Header */}
       <PageHeader
         icon={ScrollText}
-        title="Government Scheme Discovery"
-        subtitle="Discover verified central and state agricultural subsidies matched against your landholding size and crops."
+        title={t('schemes.title', 'Government Scheme Discovery')}
+        subtitle={t('schemes.subtitle', 'Discover verified central and state agricultural subsidies matched against your landholding size and crops.')}
         badge={
           <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-kisan-green-100 text-kisan-green-800 border border-kisan-green-200">
-            System A • Live Catalog
+            {t('schemes.badge', 'System A • Live Catalog')}
           </span>
         }
       />
@@ -104,35 +100,35 @@ export default function SchemesPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search schemes (e.g., drip irrigation, PM-KISAN, crop insurance, tractor)..."
+              placeholder={t('schemes.searchPlaceholder', 'Search schemes (e.g., drip irrigation, PM-KISAN, crop insurance, tractor)...')}
               className="w-full bg-stone-50 border border-stone-300 rounded-xl pl-10 pr-4 py-2.5 text-sm text-stone-800 placeholder-stone-400 focus:outline-none focus:border-kisan-green-600 focus:ring-2 focus:ring-kisan-green-600/10 transition"
             />
           </div>
           <button
             onClick={loadSchemes}
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-stone-300 text-xs font-semibold text-stone-700 hover:bg-stone-50 transition"
-            title="Refresh catalog"
+            title={t('common.refresh', 'Refresh')}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
+            {t('common.refresh', 'Refresh')}
           </button>
         </div>
 
         {/* Category Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
           <Filter className="w-3.5 h-3.5 text-stone-400 shrink-0 mr-1" />
-          {SCHEME_CATEGORIES.map((cat) => (
+          {CATEGORY_KEYS.map((cat) => (
             <button
-              key={cat}
+              key={cat.id}
               type="button"
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => setSelectedCategory(cat.id)}
               className={`px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-colors ${
-                selectedCategory === cat
+                selectedCategory === cat.id
                   ? 'bg-kisan-green-700 text-white shadow-2xs font-bold'
                   : 'bg-stone-100 text-stone-600 hover:bg-stone-200/80 hover:text-stone-900'
               }`}
             >
-              {cat}
+              {t(cat.key, cat.defaultLabel)}
             </button>
           ))}
         </div>
@@ -142,9 +138,9 @@ export default function SchemesPage() {
       <div className="p-4 rounded-xl bg-kisan-green-50/70 border border-kisan-green-200 text-xs text-kisan-green-900 flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-kisan-green-700 shrink-0 mt-0.5" />
         <div className="space-y-1">
-          <p className="font-bold">Transparent Verified Information</p>
+          <p className="font-bold">{t('schemes.noticeTitle', 'Transparent Verified Information')}</p>
           <p className="text-kisan-green-800 leading-relaxed">
-            All schemes listed here are verified from official central & state portals. You can inspect complete eligibility rules, review required documents, and draft applications using the voice assistant.
+            {t('schemes.noticeDesc', 'All schemes listed here are verified from official central & state portals. You can inspect complete eligibility rules, review required documents, and draft applications using the voice assistant.')}
           </p>
         </div>
       </div>
@@ -160,23 +156,23 @@ export default function SchemesPage() {
             onClick={loadSchemes} 
             className="font-bold underline text-red-900 hover:text-red-700"
           >
-            Retry
+            {t('common.retry', 'Retry')}
           </button>
         </div>
       )}
 
       {/* Loading state */}
       {loading && !schemes.length && (
-        <LoadingState message="Connecting to Supabase to fetch verified agricultural schemes..." />
+        <LoadingState message={t('common.loading', 'Connecting to Supabase to fetch verified agricultural schemes...')} />
       )}
 
       {/* Schemes Grid */}
       {!loading && schemes.length === 0 && !error && (
         <EmptyState
           icon={ScrollText}
-          title="No Schemes Match Your Filter"
-          description="Try clearing your search terms or selecting 'All Categories' to view available government schemes."
-          hint="Catalog currently contains verified schemes for Direct Income, Irrigation, Insurance, and Mechanization."
+          title={t('schemes.noSchemesTitle', 'No Schemes Match Your Filter')}
+          description={t('schemes.noSchemesDesc', 'Try clearing your search terms or selecting "All Categories" to view available government schemes.')}
+          hint={t('schemes.badge', 'Catalog contains verified schemes')}
         />
       )}
 
@@ -185,7 +181,7 @@ export default function SchemesPage() {
           {schemes.map((scheme) => {
             const benefits = scheme.benefits || {};
             const requiredDocs = Array.isArray(scheme.required_documents) ? scheme.required_documents : [];
-            const states = Array.isArray(scheme.applicable_states) ? scheme.applicable_states : ['All States'];
+            const states = Array.isArray(scheme.applicable_states) ? scheme.applicable_states : [t('common.allStates', 'All States')];
 
             return (
               <div
@@ -202,13 +198,13 @@ export default function SchemesPage() {
                       {scheme.eligibility?.isEligible && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold text-kisan-green-900 bg-kisan-green-100 border border-kisan-green-300 px-2.5 py-0.5 rounded-full">
                           <Sparkles className="w-3 h-3 text-kisan-amber-600" />
-                          Eligible Profile Match
+                          {t('schemes.eligibleMatch', 'Eligible Profile Match')}
                         </span>
                       )}
                     </div>
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
                       <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                      {scheme.verification_status || 'Verified'}
+                      {scheme.verification_status || t('common.verified', 'Verified')}
                     </span>
                   </div>
 
@@ -231,11 +227,11 @@ export default function SchemesPage() {
                   {/* Benefit Highlight Box */}
                   <div className="p-3 bg-stone-50 rounded-xl border border-stone-200/70 text-xs space-y-1">
                     <span className="text-[11px] font-semibold text-stone-500 uppercase tracking-wide">
-                      Core Benefit
+                      {t('schemes.coreBenefit', 'Core Benefit')}
                     </span>
                     <p className="font-semibold text-kisan-green-900">
                       {benefits.annual_amount_inr 
-                        ? `₹${benefits.annual_amount_inr.toLocaleString('en-IN')}/year via DBT in ${benefits.installments_count || 3} installments`
+                        ? `${formatCurrency(benefits.annual_amount_inr, i18n.language)}/year via DBT in ${benefits.installments_count || 3} installments`
                         : benefits.small_marginal_subsidy_pct
                         ? `Up to ${benefits.small_marginal_subsidy_pct}% capital subsidy on equipment`
                         : benefits.coverage_amount_inr
@@ -250,7 +246,7 @@ export default function SchemesPage() {
                       📍 {states.join(', ')}
                     </span>
                     <span className="px-2 py-0.5 bg-stone-100 rounded-md">
-                      📄 {requiredDocs.length} Documents Required
+                      📄 {t('schemes.documentsCount', { count: requiredDocs.length })}
                     </span>
                   </div>
                 </div>
@@ -263,7 +259,7 @@ export default function SchemesPage() {
                     className="inline-flex items-center gap-1 text-xs font-semibold text-stone-700 hover:text-kisan-green-700 px-3 py-2 rounded-lg hover:bg-stone-50 transition"
                   >
                     <Info className="w-3.5 h-3.5" />
-                    View Details
+                    {t('common.viewDetails', 'View Details')}
                   </button>
 
                   <button
@@ -272,7 +268,7 @@ export default function SchemesPage() {
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-kisan-green-700 text-white hover:bg-kisan-green-800 shadow-2xs transition"
                   >
                     <Mic className="w-3.5 h-3.5 text-kisan-amber-300" />
-                    <span>Apply with KisanSetu</span>
+                    <span>{t('schemes.applyWithKisanSetu', 'Apply with KisanSetu')}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -311,7 +307,7 @@ export default function SchemesPage() {
             {/* Scheme Description */}
             <div className="space-y-1">
               <h4 className="text-xs font-bold uppercase tracking-wide text-stone-500">
-                Scheme Overview
+                {t('common.viewSummary', 'Scheme Overview')}
               </h4>
               <p className="text-sm text-stone-700 leading-relaxed">
                 {activeModalScheme.description}
@@ -321,7 +317,7 @@ export default function SchemesPage() {
             {/* Benefits Structure */}
             <div className="bg-stone-50 p-4 rounded-2xl border border-stone-200/80 space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wide text-kisan-green-900">
-                Financial Assistance & Benefits
+                {t('schemes.coreBenefit', 'Financial Assistance & Benefits')}
               </h4>
               <div className="text-xs text-stone-700 space-y-1.5">
                 {activeModalScheme.benefits && Object.entries(activeModalScheme.benefits).map(([key, value]) => (
@@ -338,18 +334,18 @@ export default function SchemesPage() {
             {/* Eligibility Criteria */}
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wide text-stone-500">
-                Eligibility Rules & Exclusions
+                {t('schemes.eligibilityRules', 'Eligibility Rules & Exclusions')}
               </h4>
               <div className="p-4 rounded-2xl bg-amber-50/60 border border-amber-200/80 text-xs text-stone-700 space-y-2">
                 {activeModalScheme.eligibility_criteria?.land_ownership && (
-                  <p><strong>Land Ownership:</strong> {activeModalScheme.eligibility_criteria.land_ownership}</p>
+                  <p><strong>{t('farm.farmDetails', 'Land Ownership')}:</strong> {activeModalScheme.eligibility_criteria.land_ownership}</p>
                 )}
                 {activeModalScheme.eligibility_criteria?.max_land_size_acres && (
-                  <p><strong>Maximum Land Size:</strong> {activeModalScheme.eligibility_criteria.max_land_size_acres} acres</p>
+                  <p><strong>{t('farm.landSize', 'Maximum Land Size')}:</strong> {activeModalScheme.eligibility_criteria.max_land_size_acres} {t('common.acres', 'acres')}</p>
                 )}
                 {Array.isArray(activeModalScheme.eligibility_criteria?.exclusions) && (
                   <div>
-                    <strong className="block text-amber-900 mb-1">Exclusions:</strong>
+                    <strong className="block text-amber-900 mb-1">{t('common.mandatory', 'Exclusions')}:</strong>
                     <ul className="list-disc list-inside space-y-0.5 text-stone-600">
                       {activeModalScheme.eligibility_criteria.exclusions.map((exc, i) => (
                         <li key={i}>{exc}</li>
@@ -363,7 +359,7 @@ export default function SchemesPage() {
             {/* Required Documents */}
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wide text-stone-500">
-                Required Documents
+                {t('schemes.requiredDocuments', 'Required Documents')}
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {Array.isArray(activeModalScheme.required_documents) && activeModalScheme.required_documents.map((doc, idx) => (
@@ -373,7 +369,7 @@ export default function SchemesPage() {
                       <span>{doc.name}</span>
                     </div>
                     {doc.details && <p className="text-[11px] text-stone-500">{doc.details}</p>}
-                    {doc.mandatory && <span className="text-[10px] text-amber-700 font-semibold bg-amber-50 px-1.5 py-0.2 rounded">Mandatory</span>}
+                    {doc.mandatory && <span className="text-[10px] text-amber-700 font-semibold bg-amber-50 px-1.5 py-0.2 rounded">{t('common.mandatory', 'Mandatory')}</span>}
                   </div>
                 ))}
               </div>
@@ -387,7 +383,7 @@ export default function SchemesPage() {
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-kisan-green-700 hover:underline font-semibold"
               >
-                <span>Official Source Portal</span>
+                <span>{t('schemes.officialSourcePortal', 'Official Source Portal')}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
 
@@ -397,7 +393,7 @@ export default function SchemesPage() {
                   onClick={() => setActiveModalScheme(null)}
                   className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-50"
                 >
-                  Close
+                  {t('common.close', 'Close')}
                 </button>
                 <button
                   type="button"
@@ -409,7 +405,7 @@ export default function SchemesPage() {
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold bg-kisan-green-700 text-white hover:bg-kisan-green-800 shadow-sm"
                 >
                   <Mic className="w-4 h-4 text-kisan-amber-300" />
-                  <span>Apply with KisanSetu</span>
+                  <span>{t('schemes.applyWithKisanSetu', 'Apply with KisanSetu')}</span>
                 </button>
               </div>
             </div>

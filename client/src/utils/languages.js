@@ -1,7 +1,6 @@
 /**
- * Language Configuration for KisanSetu AI
- * English (en-IN) is active for Phase 4.
- * Kannada and Hindi are defined for seamless expansion in future phases.
+ * Multilingual Configuration for KisanSetu AI
+ * Supports English (en-IN), Kannada (kn-IN), and Hindi (hi-IN)
  */
 
 export const LANGUAGES = {
@@ -17,19 +16,17 @@ export const LANGUAGES = {
     code: 'kn-IN',
     label: 'Kannada',
     nativeLabel: 'ಕನ್ನಡ',
-    isSupported: false,
+    isSupported: true,
     sttCode: 'kn-IN',
     ttsCode: 'kn-IN',
-    releasePhase: 'Phase 5',
   },
   'hi-IN': {
     code: 'hi-IN',
     label: 'Hindi',
     nativeLabel: 'हिन्दी',
-    isSupported: false,
+    isSupported: true,
     sttCode: 'hi-IN',
     ttsCode: 'hi-IN',
-    releasePhase: 'Phase 5',
   },
 };
 

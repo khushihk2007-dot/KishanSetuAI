@@ -195,6 +195,19 @@ export async function sendGuidedSchemeStep(payload) {
 }
 
 /**
+ * Fetch scheme-specific application steps and initial eligibility rules
+ * @param {string} schemeId
+ * @param {string} [farmerId]
+ */
+export async function fetchSchemeApplicationSteps(schemeId, farmerId, language = 'en-IN') {
+  const query = new URLSearchParams();
+  if (schemeId) query.set('schemeId', schemeId);
+  if (farmerId) query.set('farmerId', farmerId);
+  if (language) query.set('language', language);
+  return apiRequest(`/api/assistant/scheme-steps?${query.toString()}`);
+}
+
+/**
  * Transition application status (e.g. farmer approval, demo submission)
  * @param {string} id
  * @param {string} status
@@ -211,9 +224,11 @@ export async function updateApplicationStatus(id, status, additionalData = {}) {
  * Fetch finance summary and transactions
  * @param {string} [farmerId]
  */
-export async function fetchFinanceSummary(farmerId) {
-  const query = farmerId ? `?farmer_id=${farmerId}` : '';
-  return apiRequest(`/api/finance/summary${query}`);
+export async function fetchFinanceSummary(farmerId, language = 'en-IN') {
+  const params = new URLSearchParams();
+  if (farmerId) params.append('farmer_id', farmerId);
+  if (language) params.append('language', language);
+  return apiRequest(`/api/finance/summary?${params.toString()}`);
 }
 
 /**
@@ -228,6 +243,28 @@ export async function createTransaction(data) {
 }
 
 /**
+ * Update a transaction in the farm ledger
+ * @param {string} id
+ * @param {Object} data
+ */
+export async function updateTransaction(id, data) {
+  return apiRequest(`/api/finance/transactions/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Delete a transaction from the farm ledger
+ * @param {string} id
+ */
+export async function deleteTransaction(id) {
+  return apiRequest(`/api/finance/transactions/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+/**
  * Reset or seed demo finance transactions
  * @param {string} [farmerId]
  */
@@ -235,5 +272,76 @@ export async function seedDemoFinance(farmerId) {
   return apiRequest('/api/finance/seed-demo', {
     method: 'POST',
     body: JSON.stringify({ farmerId }),
+  });
+}
+
+/**
+ * Fetch live verified weather
+ */
+export async function fetchWeather(district = 'belagavi') {
+  return apiRequest(`/api/agri/weather?district=${encodeURIComponent(district)}`);
+}
+
+/**
+ * Fetch verified Mandi market prices
+ */
+export async function fetchMandi(crop = '') {
+  return apiRequest(`/api/agri/mandi?crop=${encodeURIComponent(crop)}`);
+}
+
+/**
+ * Fetch seasonal crop advisories
+ */
+export async function fetchCropAdvisories(farmerId, language = 'en-IN') {
+  const params = new URLSearchParams();
+  if (farmerId) params.append('farmerId', farmerId);
+  if (language) params.append('language', language);
+  return apiRequest(`/api/agri/advisories?${params.toString()}`);
+}
+
+/**
+ * Fetch AI-powered financial guidance & statistical facts
+ */
+export async function fetchFinancialInsights(farmerId, language = 'en-IN') {
+  const params = new URLSearchParams();
+  if (farmerId) params.append('farmer_id', farmerId);
+  if (language) params.append('language', language);
+  return apiRequest(`/api/finance/insights?${params.toString()}`);
+}
+
+/**
+ * Initiate simulated keypad telephone call session
+ */
+export async function simulateTelephonyCall({ farmerId, phone, language = 'en-IN' }) {
+  return apiRequest('/api/telephony/simulate-call', {
+    method: 'POST',
+    body: JSON.stringify({ farmerId, phone, language }),
+  });
+}
+
+/**
+ * Send DTMF keypad press in simulated call
+ */
+export async function sendTelephonyKeypadPress({ key, language = 'en-IN', farmerId }) {
+  return apiRequest('/api/telephony/keypad-press', {
+    method: 'POST',
+    body: JSON.stringify({ key, language, farmerId }),
+  });
+}
+
+/**
+ * Get outbound automated call consent
+ */
+export async function fetchTelephonyConsent(farmerId) {
+  return apiRequest(`/api/telephony/consent?farmerId=${farmerId || ''}`);
+}
+
+/**
+ * Update outbound automated call consent
+ */
+export async function updateTelephonyConsent(farmerId, consent) {
+  return apiRequest('/api/telephony/consent', {
+    method: 'POST',
+    body: JSON.stringify({ farmerId, consent }),
   });
 }

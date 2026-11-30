@@ -8,6 +8,8 @@ import schemeRoutes from './src/routes/schemeRoutes.js';
 import farmerRoutes from './src/routes/farmerRoutes.js';
 import applicationRoutes from './src/routes/applicationRoutes.js';
 import financeRoutes from './src/routes/financeRoutes.js';
+import agriRoutes from './src/routes/agriRoutes.js';
+import telephonyRoutes from './src/routes/telephonyRoutes.js';
 import { errorHandler } from './src/middleware/errorHandler.js';
 
 dotenv.config();
@@ -45,6 +47,8 @@ app.use('/api/schemes', schemeRoutes);
 app.use('/api/farmer', farmerRoutes);
 app.use('/api/applications', applicationRoutes);
 app.use('/api/finance', financeRoutes);
+app.use('/api/agri', agriRoutes);
+app.use('/api/telephony', telephonyRoutes);
 
 // Root Fallback Route
 app.get('/', (req, res) => {

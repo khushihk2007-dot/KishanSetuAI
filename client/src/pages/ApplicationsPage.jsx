@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { 
   ClipboardList, 
   Clock, 
@@ -16,7 +17,9 @@ import {
   Building2,
   Calendar,
   X,
-  FileCheck
+  FileCheck,
+  Mic,
+  PhoneCall
 } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader.jsx';
 import { EmptyState } from '../components/common/EmptyState.jsx';
@@ -29,8 +32,10 @@ import {
   updateApplicationStatus,
   fetchSchemeById 
 } from '../services/api.js';
+import { formatDate } from '../utils/formatters.js';
 
 export default function ApplicationsPage() {
+  const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const schemeIdParam = searchParams.get('schemeId');
   const schemeNameParam = searchParams.get('schemeName');
@@ -78,37 +83,6 @@ export default function ApplicationsPage() {
     loadApps();
   }, [farmer?.id]);
 
-  // Handle auto-draft initiation from scheme discovery link
-  const handleCreateDraftFromParam = async () => {
-    if (!schemeIdParam) return;
-    setActionLoadingId('param-draft');
-    try {
-      await createApplicationDraft({
-        farmerId: farmer?.id,
-        schemeId: schemeIdParam,
-        initialStatus: 'Draft',
-        applicationData: {
-          schemeName: schemeNameParam,
-          applicantName: farmer?.full_name || 'Ramesh Patil',
-          phone: farmer?.phone || '9876543210',
-          state: farmer?.state || 'Karnataka',
-          district: farmer?.district || 'Belagavi',
-          landSizeAcres: farmer?.farm?.land_size || 3.5,
-          irrigationType: farmer?.farm?.irrigation_type || 'Borewell & Sprinkler',
-          crops: farmer?.farm?.crops || [],
-          draftedVia: 'KisanSetu Voice Workflow',
-        },
-      });
-      // Clear URL params
-      setSearchParams({});
-      await loadApps();
-    } catch (err) {
-      alert(`Draft creation error: ${err.message}`);
-    } finally {
-      setActionLoadingId(null);
-    }
-  };
-
   // Status transition handler
   const handleTransition = async (appId, newStatus) => {
     setActionLoadingId(appId);
@@ -128,28 +102,28 @@ export default function ApplicationsPage() {
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200">
             <Clock className="w-3 h-3 text-stone-500" />
-            Draft in Progress
+            {t('applications.draftInProgress', 'Draft in Progress')}
           </span>
         );
       case 'Awaiting Farmer Approval':
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
             <AlertCircle className="w-3 h-3 text-amber-600" />
-            Awaiting Your Approval
+            {t('applications.awaitingYourApproval', 'Awaiting Your Approval')}
           </span>
         );
       case 'Approved for Demo Submission':
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
             <Check className="w-3 h-3 text-sky-600" />
-            Approved for Demo Submission
+            {t('applications.approvedForDemoSubmission', 'Approved for Demo Submission')}
           </span>
         );
       case 'Demo Submitted':
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
             <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-            Demo Submitted
+            {t('applications.demoSubmitted', 'Demo Submitted')}
           </span>
         );
       default:
@@ -166,11 +140,11 @@ export default function ApplicationsPage() {
       {/* Page Header */}
       <PageHeader
         icon={ClipboardList}
-        title="Application Automation & Tracking"
-        subtitle="Manage voice-drafted scheme applications, review transparent audit summaries, and track simulated reference numbers."
+        title={t('applications.title', 'Application Automation & Tracking')}
+        subtitle={t('applications.subtitle', 'Manage voice-drafted scheme applications, review transparent audit summaries, and track simulated reference numbers.')}
         badge={
           <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-kisan-green-100 text-kisan-green-800 border border-kisan-green-200">
-            System A • Live Tracker
+            {t('applications.badge', 'System A • Live Tracker')}
           </span>
         }
       />
@@ -181,15 +155,15 @@ export default function ApplicationsPage() {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full bg-kisan-amber-500 text-stone-900 text-xs font-extrabold uppercase">
-                Initiate Application
+                {t('workflow.headerTitle', 'Initiate Application')}
               </span>
-              <span className="text-xs text-kisan-green-200">Ready to Draft</span>
+              <span className="text-xs text-kisan-green-200">{t('applications.readyForReview', 'Ready to Draft')}</span>
             </div>
             <h3 className="text-lg font-bold">
               {schemeNameParam ? decodeURIComponent(schemeNameParam) : 'Selected Government Scheme'}
             </h3>
             <p className="text-xs text-kisan-green-100 max-w-xl">
-              Pre-fill application fields using your profile ({farmer?.full_name || 'Ramesh Patil'}, {farmer?.farm?.land_size || 3.5} acres in {farmer?.state || 'Karnataka'}).
+              {farmer?.full_name || 'Ramesh Patil'}, {farmer?.farm?.land_size || 3.5} {t('common.acres', 'acres')} • {farmer?.state || 'Karnataka'}
             </p>
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -201,21 +175,19 @@ export default function ApplicationsPage() {
               }}
               className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-kisan-green-900 text-kisan-green-200 text-xs font-semibold hover:bg-kisan-green-950 transition"
             >
-              Cancel
+              {t('common.cancel', 'Cancel')}
             </button>
             <button
               type="button"
               onClick={() => {
-                if (activeSchemeForVoice) {
-                  // already loaded
-                } else if (schemeIdParam) {
+                if (!activeSchemeForVoice && schemeIdParam) {
                   fetchSchemeById(schemeIdParam).then(r => r?.data && setActiveSchemeForVoice(r.data));
                 }
               }}
               className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-kisan-amber-500 hover:bg-kisan-amber-400 text-stone-900 font-black text-xs shadow-sm transition"
             >
               <Mic className="w-4 h-4 text-stone-950" />
-              <span>Start Guided Voice Application</span>
+              <span>{t('schemes.applyWithKisanSetu', 'Start Guided Voice Application')}</span>
             </button>
           </div>
         </div>
@@ -224,27 +196,27 @@ export default function ApplicationsPage() {
       {/* Application Workflow Status Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-stone-200/90 p-4 shadow-2xs space-y-1">
-          <span className="text-xs font-semibold text-stone-500">Drafts</span>
+          <span className="text-xs font-semibold text-stone-500">{t('applications.draftsCount', 'Drafts')}</span>
           <p className="text-2xl font-black text-stone-800">{counts.drafts}</p>
-          <p className="text-[11px] text-stone-400">In voice drafting workflow</p>
+          <p className="text-[11px] text-stone-400">{t('applications.draftsSubtitle', 'In voice drafting workflow')}</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-stone-200/90 p-4 shadow-2xs space-y-1">
-          <span className="text-xs font-semibold text-stone-500">Awaiting Approval</span>
+          <span className="text-xs font-semibold text-stone-500">{t('applications.awaitingCount', 'Awaiting Approval')}</span>
           <p className="text-2xl font-black text-amber-700">{counts.awaitingApproval}</p>
-          <p className="text-[11px] text-stone-400">Needs farmer verification</p>
+          <p className="text-[11px] text-stone-400">{t('applications.awaitingSubtitle', 'Needs farmer verification')}</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-stone-200/90 p-4 shadow-2xs space-y-1">
-          <span className="text-xs font-semibold text-stone-500">Ready for Demo</span>
+          <span className="text-xs font-semibold text-stone-500">{t('applications.approvedCount', 'Ready for Demo')}</span>
           <p className="text-2xl font-black text-sky-700">{counts.approved}</p>
-          <p className="text-[11px] text-stone-400">Approved by farmer</p>
+          <p className="text-[11px] text-stone-400">{t('applications.approvedSubtitle', 'Approved by farmer')}</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-stone-200/90 p-4 shadow-2xs space-y-1">
-          <span className="text-xs font-semibold text-stone-500">Demo Submitted</span>
+          <span className="text-xs font-semibold text-stone-500">{t('applications.submittedCount', 'Demo Submitted')}</span>
           <p className="text-2xl font-black text-emerald-700">{counts.demoSubmitted}</p>
-          <p className="text-[11px] text-stone-400">Simulated submission complete</p>
+          <p className="text-[11px] text-stone-400">{t('applications.submittedSubtitle', 'Simulated submission complete')}</p>
         </div>
       </div>
 
@@ -252,11 +224,59 @@ export default function ApplicationsPage() {
       <div className="p-4 rounded-2xl bg-kisan-amber-50/80 border border-kisan-amber-200 text-xs text-stone-700 flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-kisan-amber-700 shrink-0 mt-0.5" />
         <div className="space-y-0.5">
-          <p className="font-bold text-stone-900">Simulated Application Guardrail</p>
+          <p className="font-bold text-stone-900">{t('applications.guardrailTitle', 'Simulated Application Guardrail')}</p>
           <p className="text-stone-600 leading-relaxed">
-            All applications prepared on this prototype generate genuine verifiable drafts with transparent <code className="font-mono text-stone-800 bg-stone-100 px-1 py-0.5 rounded font-bold">KS-SIM-</code> reference numbers. No real government credentials or passwords are ever requested.
+            {t('applications.guardrailDesc', 'All applications prepared on this prototype generate genuine verifiable drafts with transparent KS-SIM- reference numbers. No real government credentials or passwords are ever requested.')}
           </p>
         </div>
+      </div>
+
+      {/* Human Assistance & Application Follow-up Hub (Section 8) */}
+      <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-2xs space-y-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-stone-100 pb-3">
+          <div className="flex items-center gap-2">
+            <PhoneCall className="w-5 h-5 text-amber-700" />
+            <div>
+              <h3 className="font-bold text-stone-900 text-base">
+                {t('applications.assistanceTitle', 'Application Follow-ups & Agricultural Officer Handoff')}
+              </h3>
+              <p className="text-xs text-stone-500">
+                Official toll-free support when you need direct assistance from agricultural extension staff.
+              </p>
+            </div>
+          </div>
+
+          <a
+            href="tel:18001801551"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-2xs transition"
+          >
+            <PhoneCall className="w-4 h-4" />
+            <span>Kisan Call Centre (1800-180-1551)</span>
+          </a>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+          <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 space-y-1">
+            <span className="font-bold text-stone-800 block">Kisan Call Centre (KCC)</span>
+            <p className="text-stone-500 text-[11px]">Toll-Free: 1800-180-1551 (6:00 AM - 10:00 PM, All Days)</p>
+            <p className="text-[10px] text-stone-400">Department of Agriculture & Farmers Welfare</p>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 space-y-1">
+            <span className="font-bold text-stone-800 block">District Krishi Vigyan Kendra (KVK)</span>
+            <p className="text-stone-500 text-[11px]">Mattikopp, Belagavi District Extension Center</p>
+            <p className="text-[10px] text-stone-400">Specialist advisory on PMKSY & PMFBY claims</p>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 space-y-1">
+            <span className="font-bold text-stone-800 block">Verification Reminders</span>
+            <p className="text-stone-500 text-[11px]">Keep Land Records (Pahani / RTC) & Aadhaar seeded bank passbook ready for field inspection.</p>
+          </div>
+        </div>
+
+        <p className="text-[10px] text-stone-400 italic">
+          Prototype Note: Connecting will dial the official toll-free Kisan Call Centre directly from your phone.
+        </p>
       </div>
 
       {/* Refresh Button */}
@@ -266,31 +286,31 @@ export default function ApplicationsPage() {
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600 hover:bg-stone-50 transition"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh Applications</span>
+          <span>{t('applications.refreshButton', 'Refresh Applications')}</span>
         </button>
       </div>
 
       {/* Loading state */}
       {loading && !applications.length && (
-        <LoadingState message="Fetching application records from Supabase..." />
+        <LoadingState message={t('common.loading', 'Fetching application records from Supabase...')} />
       )}
 
       {/* Empty State */}
       {!loading && applications.length === 0 && (
         <EmptyState
           icon={ClipboardList}
-          title="No Applications Recorded Yet"
-          description="Browse eligible government schemes and tap 'Apply via Voice' to automatically generate a verifiable draft with pre-filled farm parameters."
+          title={t('applications.noAppsTitle', 'No Applications Recorded Yet')}
+          description={t('applications.noAppsDesc', 'Browse eligible government schemes and tap Apply via Voice to automatically generate a verifiable draft with pre-filled farm parameters.')}
           action={
             <Link
               to="/schemes"
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-xs shadow-xs transition"
             >
-              <span>Explore Government Schemes</span>
+              <span>{t('applications.exploreSchemesButton', 'Explore Government Schemes')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           }
-          hint="System A — Complete Application Automation"
+          hint={t('common.systemA', 'System A — Complete Application Automation')}
         />
       )}
 
@@ -321,22 +341,22 @@ export default function ApplicationsPage() {
                     </h3>
                   </div>
                   <span className="text-[11px] text-stone-400">
-                    Created: {new Date(app.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    {formatDate(app.created_at, i18n.language)}
                   </span>
                 </div>
 
                 {/* Body Details */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-stone-600 bg-stone-50/70 p-4 rounded-2xl border border-stone-200/60">
                   <div>
-                    <span className="text-[11px] font-semibold text-stone-400 uppercase block">Applicant</span>
+                    <span className="text-[11px] font-semibold text-stone-400 uppercase block">{t('applications.applicant', 'Applicant')}</span>
                     <span className="font-bold text-stone-800">{appData.applicantName || farmer?.full_name || 'Ramesh Patil'}</span>
                   </div>
                   <div>
-                    <span className="text-[11px] font-semibold text-stone-400 uppercase block">Land Acreage</span>
-                    <span className="font-bold text-stone-800">{appData.landSizeAcres || farmer?.farm?.land_size || 3.5} Acres ({appData.irrigationType || 'Borewell'})</span>
+                    <span className="text-[11px] font-semibold text-stone-400 uppercase block">{t('applications.landAcreage', 'Land Acreage')}</span>
+                    <span className="font-bold text-stone-800">{appData.landSizeAcres || farmer?.farm?.land_size || 3.5} {t('common.acres', 'Acres')} ({appData.irrigationType || 'Borewell'})</span>
                   </div>
                   <div>
-                    <span className="text-[11px] font-semibold text-stone-400 uppercase block">Department</span>
+                    <span className="text-[11px] font-semibold text-stone-400 uppercase block">{t('applications.department', 'Department')}</span>
                     <span className="font-bold text-stone-800">{scheme.department || 'Agriculture Department'}</span>
                   </div>
                 </div>
@@ -349,7 +369,7 @@ export default function ApplicationsPage() {
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700 hover:text-kisan-green-700 px-3 py-2 rounded-xl hover:bg-stone-50 transition"
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    <span>View Application Summary</span>
+                    <span>{t('common.viewSummary', 'View Application Summary')}</span>
                   </button>
 
                   <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -368,7 +388,7 @@ export default function ApplicationsPage() {
                           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-kisan-green-700 hover:bg-kisan-green-800 text-white shadow-2xs transition"
                         >
                           <Mic className="w-3.5 h-3.5 text-kisan-amber-300" />
-                          <span>Resume Voice Flow</span>
+                          <span>{t('applications.resumeVoice', 'Resume Voice Flow')}</span>
                         </button>
                         <button
                           type="button"
@@ -377,7 +397,7 @@ export default function ApplicationsPage() {
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition"
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span>{isActing ? 'Updating...' : 'Ready for Review'}</span>
+                          <span>{isActing ? t('common.saving') : t('applications.readyForReview', 'Ready for Review')}</span>
                         </button>
                       </>
                     )}
@@ -390,7 +410,7 @@ export default function ApplicationsPage() {
                         className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-kisan-green-700 hover:bg-kisan-green-800 text-white shadow-2xs transition"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{isActing ? 'Approving...' : 'Approve for Demo Submission'}</span>
+                        <span>{isActing ? t('common.saving') : t('applications.approveForDemo', 'Approve for Demo Submission')}</span>
                       </button>
                     )}
 
@@ -402,14 +422,14 @@ export default function ApplicationsPage() {
                         className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs transition"
                       >
                         <Send className="w-3.5 h-3.5" />
-                        <span>{isActing ? 'Submitting...' : 'Simulate Portal Submission'}</span>
+                        <span>{isActing ? t('common.submitting') : t('applications.simulateSubmission', 'Simulate Portal Submission')}</span>
                       </button>
                     )}
 
                     {app.application_status === 'Demo Submitted' && (
                       <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <span>Submission Recorded ({app.reference_number})</span>
+                        <span>{t('applications.submissionRecorded', { ref: app.reference_number })}</span>
                       </span>
                     )}
                   </div>
@@ -444,20 +464,19 @@ export default function ApplicationsPage() {
 
             <div className="space-y-3 text-xs">
               <div className="bg-stone-50 p-4 rounded-2xl border border-stone-200 space-y-2">
-                <h4 className="font-bold text-stone-800 uppercase tracking-wide text-[11px]">Application Parameters</h4>
+                <h4 className="font-bold text-stone-800 uppercase tracking-wide text-[11px]">{t('applications.summaryTitle', 'Application Parameters')}</h4>
                 <div className="space-y-1 text-stone-700">
-                  <p><strong>Applicant Name:</strong> {selectedAppModal.application_data?.applicantName || farmer?.full_name}</p>
-                  <p><strong>State & District:</strong> {selectedAppModal.application_data?.district}, {selectedAppModal.application_data?.state}</p>
-                  <p><strong>Cultivable Land:</strong> {selectedAppModal.application_data?.landSizeAcres} Acres</p>
-                  <p><strong>Irrigation:</strong> {selectedAppModal.application_data?.irrigationType}</p>
-                  <p><strong>Workflow Source:</strong> {selectedAppModal.application_data?.draftedVia || 'Voice Assistant'}</p>
+                  <p><strong>{t('applications.applicant', 'Applicant Name')}:</strong> {selectedAppModal.application_data?.applicantName || farmer?.full_name}</p>
+                  <p><strong>{t('farm.location', 'Location')}:</strong> {selectedAppModal.application_data?.district}, {selectedAppModal.application_data?.state}</p>
+                  <p><strong>{t('applications.landAcreage', 'Cultivable Land')}:</strong> {selectedAppModal.application_data?.landSizeAcres} {t('common.acres', 'Acres')}</p>
+                  <p><strong>{t('farm.irrigationType', 'Irrigation')}:</strong> {selectedAppModal.application_data?.irrigationType}</p>
                 </div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 text-stone-700 space-y-1">
-                <span className="font-bold text-amber-900 block text-[11px]">Guardrail Transparency</span>
+                <span className="font-bold text-amber-900 block text-[11px]">{t('applications.guardrailTitle', 'Guardrail Transparency')}</span>
                 <p className="text-[11px] leading-relaxed text-stone-600">
-                  This demo application status is strictly simulated within the KisanSetu prototype database. It demonstrates the complete farmer review, approval, and reference tracking workflow without interacting with external live portals.
+                  {t('applications.transparencyNote', 'This demo application status is strictly simulated within the KisanSetu prototype database.')}
                 </p>
               </div>
             </div>
@@ -468,7 +487,7 @@ export default function ApplicationsPage() {
                 onClick={() => setSelectedAppModal(null)}
                 className="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs font-bold text-stone-700"
               >
-                Close
+                {t('common.close', 'Close')}
               </button>
             </div>
           </div>

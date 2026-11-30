@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { 
   Mic, 
   MicOff, 
@@ -18,34 +19,33 @@ import {
   Check, 
   X, 
   Sparkles, 
-  Edit3,
-  FileCheck,
-  UserCheck,
-  ExternalLink
+  Edit3, 
+  FileCheck, 
+  HelpCircle,
+  AlertTriangle,
+  Info
 } from 'lucide-react';
 import { useSpeechRecognition } from '../../hooks/useSpeechRecognition.js';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis.js';
 import { useFarmer } from '../../context/FarmerContext.jsx';
 import { 
+  fetchSchemeApplicationSteps,
   sendGuidedSchemeStep, 
   saveApplicationDraft, 
   submitDemoApplication 
 } from '../../services/api.js';
 
-const INITIAL_STEPS = [
-  { key: 'landDetails', label: 'Land & Parcel Verification' },
-  { key: 'cropDetails', label: 'Crop Sowing Details' },
-  { key: 'documentsCheck', label: 'Required Documents Readiness' },
-  { key: 'eligibilityDeclaration', label: 'Non-Exclusion Declaration' },
-];
-
 export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
   const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
+  const currentLang = i18n.language || 'en-IN';
   const { farmer } = useFarmer();
 
   // Wizard Stage: 'guided' | 'review' | 'submitted'
   const [stage, setStage] = useState('guided');
+  const [steps, setSteps] = useState([]);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [stepsLoading, setStepsLoading] = useState(true);
   
   // Application Data State (Two-Way Sync between Voice and Editable Form)
   const [applicationId, setApplicationId] = useState(null);
@@ -58,23 +58,14 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
     irrigationType: farmer?.farm?.irrigation_type || 'Borewell & Sprinkler',
     crops: Array.isArray(farmer?.farm?.crops) ? farmer.farm.crops : [{ name: 'Sugarcane' }, { name: 'Maize' }],
     khataNumber: 'RTC-442/A (Survey 18/2)',
-    cropNotes: 'Active Sugarcane & Maize cultivation',
-    aadhaarReady: true,
-    bankPassbookReady: true,
-    documentsConfirmed: true,
-    nonExclusionConfirmed: true,
-    farmerDeclarationSigned: false,
     draftedVia: 'KisanSetu Voice Workflow',
   });
 
-  // Assistant Conversation Messages
-  const [conversation, setConversation] = useState([
-    {
-      role: 'assistant',
-      text: `Namaste ${farmer?.full_name || 'Farmer Friend'}. I will guide you step-by-step through applying for ${scheme?.scheme_name || 'this scheme'}. Your registered land is ${farmer?.farm?.land_size || 3.5} acres in ${farmer?.district || 'Belagavi'}. Could you please confirm your Survey or Khata / Pahani record number?`,
-    },
-  ]);
+  // Safe Eligibility Determination State
+  const [eligibilityEvaluation, setEligibilityEvaluation] = useState(null);
 
+  // Assistant Conversation Messages
+  const [conversation, setConversation] = useState([]);
   const [inputMessage, setInputMessage] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [saveStatus, setSaveStatus] = useState(null);
@@ -89,14 +80,14 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
     startListening,
     stopListening,
     resetTranscript,
-  } = useSpeechRecognition({ defaultLang: 'en-IN' });
+  } = useSpeechRecognition({ defaultLang: currentLang });
 
   const {
     isSpeaking,
     speak,
     stop: stopSpeaking,
     isSupported: ttsSupported,
-  } = useSpeechSynthesis({ defaultLang: 'en-IN' });
+  } = useSpeechSynthesis({ defaultLang: currentLang });
 
   // Sync speech transcript into input box
   useEffect(() => {
@@ -105,12 +96,66 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
     }
   }, [transcript]);
 
-  // Read aloud the first question on mount
+  // Load scheme-specific steps dynamically from backend
   useEffect(() => {
-    if (conversation.length === 1 && conversation[0].text) {
-      // Optional initial readout
+    let isMounted = true;
+    async function loadSteps() {
+      setStepsLoading(true);
+      try {
+        const res = await fetchSchemeApplicationSteps(scheme?.id, farmer?.id, currentLang);
+        if (isMounted && res?.success && Array.isArray(res.steps) && res.steps.length > 0) {
+          setSteps(res.steps);
+          setEligibilityEvaluation(res.initialEligibility);
+          
+          const firstStep = res.steps[0];
+          const initialText = typeof firstStep.question === 'function' 
+            ? firstStep.question(farmer, scheme) 
+            : firstStep.question;
+
+          setConversation([
+            {
+              role: 'assistant',
+              text: initialText,
+              whyWeAsk: firstStep.whyWeAsk,
+              isRequired: firstStep.isRequired,
+            },
+          ]);
+        }
+      } catch (err) {
+        console.warn('Failed to load dynamic scheme steps, using fallback:', err.message);
+      } finally {
+        if (isMounted) setStepsLoading(false);
+      }
     }
-  }, []);
+    if (scheme?.id) {
+      loadSteps();
+    }
+    return () => { isMounted = false; };
+  }, [scheme?.id, farmer?.id, currentLang]);
+
+  const currentStep = steps[currentStepIndex] || steps[0] || {};
+  const isKn = currentLang === 'kn-IN' || currentLang === 'kn';
+  const isHi = currentLang === 'hi-IN' || currentLang === 'hi';
+
+  // Safe Eligibility Re-evaluation when transitioning to Review
+  const handleProceedToReview = async () => {
+    try {
+      const res = await sendGuidedSchemeStep({
+        scheme,
+        userMessage: '',
+        currentStepIndex: steps.length,
+        collectedData: applicationData,
+        farmerProfile: farmer,
+        language: currentLang,
+      });
+      if (res?.data?.eligibilityEvaluation) {
+        setEligibilityEvaluation(res.data.eligibilityEvaluation);
+      }
+    } catch (err) {
+      console.warn('Eligibility re-evaluation error:', err.message);
+    }
+    setStage('review');
+  };
 
   // Save incomplete application as draft
   const handleSaveDraft = async () => {
@@ -120,7 +165,10 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
         id: applicationId,
         farmerId: farmer?.id,
         schemeId: scheme?.id,
-        applicationData,
+        applicationData: {
+          ...applicationData,
+          eligibilityEvaluation,
+        },
         status: 'Draft',
       });
       if (res?.success && res.data) {
@@ -160,10 +208,19 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
         currentStepIndex,
         collectedData: applicationData,
         farmerProfile: farmer,
+        language: currentLang,
       });
 
       if (response?.success && response.data) {
-        const { updatedData, nextStepIndex, isComplete, replyText } = response.data;
+        const { 
+          updatedData, 
+          nextStepIndex, 
+          isComplete, 
+          replyText, 
+          whyWeAsk, 
+          isRequired,
+          eligibilityEvaluation: newEval 
+        } = response.data;
 
         // Update form state with newly extracted data
         setApplicationData((prev) => ({
@@ -171,22 +228,31 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
           ...updatedData,
         }));
 
+        if (newEval) {
+          setEligibilityEvaluation(newEval);
+        }
+
         // Add assistant reply to chat
         setConversation((prev) => [
           ...prev,
-          { role: 'assistant', text: replyText },
+          { 
+            role: 'assistant', 
+            text: replyText,
+            whyWeAsk,
+            isRequired,
+          },
         ]);
 
         // Speak reply using Web Speech Synthesis
         if (ttsSupported) {
-          speak(replyText);
+          speak(replyText, { lang: currentLang });
         }
 
         if (isComplete) {
           // All questions gathered; transition to review
-          setCurrentStepIndex(INITIAL_STEPS.length);
+          setCurrentStepIndex(steps.length);
           setTimeout(() => {
-            setStage('review');
+            handleProceedToReview();
           }, 1500);
         } else {
           setCurrentStepIndex(nextStepIndex);
@@ -198,13 +264,17 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
         ...prev,
         {
           role: 'assistant',
-          text: 'I noted your response. Let us proceed to the next verification detail. Please check the editable form on the right.',
+          text: isKn 
+            ? 'ನಿಮ್ಮ ಉತ್ತರವನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ. ಮುಂದಿನ ಪರಿಶೀಲನಾ ವಿವರಕ್ಕೆ ಮುಂದುವರಿಯೋಣ. ಬಲಭಾಗದಲ್ಲಿರುವ ನಮೂನೆಯನ್ನು ಪರಿಶೀಲಿಸಿ.' 
+            : isHi 
+            ? 'आपका उत्तर नोट कर लिया गया है। चलिए अगले सत्यापन विवरण पर चलते हैं। दाईं ओर दिए गए फ़ॉर्म को देखें।' 
+            : 'I noted your response. Let us proceed to the next verification detail. Please check the editable form on the right.',
         },
       ]);
-      if (currentStepIndex + 1 < INITIAL_STEPS.length) {
+      if (currentStepIndex + 1 < steps.length) {
         setCurrentStepIndex(currentStepIndex + 1);
       } else {
-        setStage('review');
+        handleProceedToReview();
       }
     } finally {
       setIsProcessing(false);
@@ -228,6 +298,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
           ...applicationData,
           farmerDeclarationSigned: true,
           approvedByFarmerAt: new Date().toISOString(),
+          eligibilityEvaluation,
         },
       });
 
@@ -243,7 +314,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
     }
   };
 
-  const currentStep = INITIAL_STEPS[currentStepIndex] || INITIAL_STEPS[INITIAL_STEPS.length - 1];
+  const schemeNameLower = (scheme?.scheme_name || '').toLowerCase();
 
   return (
     <div className="bg-white rounded-3xl border border-stone-200/90 shadow-sm overflow-hidden animate-in fade-in duration-200 space-y-0">
@@ -253,10 +324,10 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-kisan-amber-500 text-stone-950 uppercase tracking-wide">
-              Voice-Guided Application
+              {t('workflow.headerTitle', 'Scheme-Specific Voice Assistant')}
             </span>
             <span className="text-xs text-stone-300 font-medium bg-stone-800 px-2.5 py-0.5 rounded-full border border-stone-700">
-              {scheme?.category || 'Central Scheme'}
+              {scheme?.category || 'Verified Government Scheme'}
             </span>
           </div>
           <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
@@ -276,7 +347,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold transition border border-stone-700 shadow-2xs"
             >
               <Save className="w-3.5 h-3.5 text-kisan-amber-400" />
-              <span>Save Draft</span>
+              <span>{t('workflow.saveDraftButton', 'Save Draft')}</span>
             </button>
           )}
 
@@ -301,40 +372,67 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
 
       {/* 2. Step Progress Bar */}
       {stage !== 'submitted' && (
-        <div className="bg-stone-50 border-b border-stone-200 px-6 py-3 flex items-center justify-between text-xs">
+        <div className="bg-stone-50 border-b border-stone-200 px-6 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-stone-700">
+            <span className="font-bold text-stone-800">
               {stage === 'guided' 
-                ? `Step ${currentStepIndex + 1} of ${INITIAL_STEPS.length}: ${currentStep?.label}`
-                : 'Final Review & Approval'}
+                ? `${isKn ? 'ಹಂತ' : isHi ? 'चरण' : 'Step'} ${currentStepIndex + 1} / ${steps.length || 4}: ${currentStep?.label || (isKn ? 'ಅರ್ಹತಾ ಪರಿಶೀಲನೆ' : isHi ? 'पात्रता जांच' : 'Requirement Check')}`
+                : (isKn ? 'ಅಂತಿಮ ಪರಿಶೀಲನೆ ಮತ್ತು ಸುರಕ್ಷತಾ ಮೌಲ್ಯಮಾಪನ' : isHi ? 'अंतिम समीक्षा एवं सुरक्षा सत्यापन' : 'Final Review & Safety Verification')}
             </span>
+            {stage === 'guided' && (
+              <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                currentStep?.isRequired 
+                  ? 'bg-red-50 text-red-700 border border-red-200' 
+                  : 'bg-stone-200 text-stone-700 border border-stone-300'
+              }`}>
+                {currentStep?.isRequired 
+                  ? (isKn ? 'ಕಡ್ಡಾಯ' : isHi ? 'अनिवार्य' : 'Mandatory') 
+                  : (isKn ? 'ಐಚ್ಛಿಕ' : isHi ? 'वैकल्पिक' : 'Optional')}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-1.5">
-            {INITIAL_STEPS.map((s, idx) => (
+            {steps.map((s, idx) => (
               <div
-                key={s.key}
-                className={`w-2.5 h-2.5 rounded-full transition-all ${
+                key={s.stepKey || idx}
+                className={`h-2 rounded-full transition-all ${
                   idx < currentStepIndex || stage === 'review'
-                    ? 'bg-kisan-green-600'
+                    ? 'w-6 bg-kisan-green-600'
                     : idx === currentStepIndex
-                    ? 'bg-kisan-amber-500 ring-2 ring-kisan-amber-300'
-                    : 'bg-stone-300'
+                    ? 'w-8 bg-kisan-amber-500 ring-2 ring-kisan-amber-300'
+                    : 'w-4 bg-stone-300'
                 }`}
+                title={s.label}
               />
             ))}
           </div>
         </div>
       )}
 
-      {/* 3. Main Body */}
+      {/* 3. Main Guided Body */}
       {stage === 'guided' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-stone-200">
           
           {/* Left Column (7 cols): Guided Voice & Text Assistant */}
-          <div className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-between space-y-4 min-h-[460px]">
+          <div className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-between space-y-4 min-h-[480px]">
             
+            {/* Why We Ask Explanation Pill */}
+            {currentStep?.whyWeAsk && (
+              <div className="p-3 rounded-2xl bg-amber-50/80 border border-amber-200/90 text-xs text-amber-950 flex items-start gap-2.5">
+                <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <span className="font-bold block text-[11px] text-amber-900 uppercase tracking-wide">
+                    {t('workflow.whyWeAskBanner', 'Why We Request This Detail')}
+                  </span>
+                  <p className="text-[11px] text-amber-900 leading-relaxed">
+                    {currentStep.whyWeAsk}
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Conversation Log */}
-            <div className="space-y-3.5 max-h-[340px] overflow-y-auto pr-1">
+            <div className="space-y-3.5 max-h-[300px] overflow-y-auto pr-1">
               {conversation.map((msg, index) => {
                 const isAssistant = msg.role === 'assistant';
                 return (
@@ -352,7 +450,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
                     <div
                       className={`p-3.5 sm:p-4 rounded-2xl max-w-[85%] ${
                         isAssistant
-                          ? 'bg-stone-100 text-stone-800 border border-stone-200/80 rounded-tl-xs'
+                          ? 'bg-stone-100 text-stone-800 border border-stone-200/80 rounded-tl-xs space-y-1.5'
                           : 'bg-kisan-green-700 text-white font-medium rounded-tr-xs shadow-2xs'
                       }`}
                     >
@@ -365,29 +463,27 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
               {isProcessing && (
                 <div className="flex items-center gap-2 text-xs text-stone-500 italic p-2">
                   <Sparkles className="w-4 h-4 text-kisan-green-600 animate-spin" />
-                  <span>KisanSetu is extracting details and verifying requirements...</span>
+                  <span>KisanSetu is extracting scheme details and validating rules...</span>
                 </div>
               )}
             </div>
 
-            {/* Quick Answer Suggestion Chips */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
-              <span className="text-stone-400 font-semibold text-[11px] shrink-0">Quick reply:</span>
-              <button
-                type="button"
-                onClick={() => handleSendMessage('Yes, confirm registered profile details.')}
-                className="px-2.5 py-1 bg-stone-100 hover:bg-stone-200 rounded-lg text-stone-700 font-medium whitespace-nowrap transition"
-              >
-                "Yes, confirm registered details"
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSendMessage('All documents and bank account are ready.')}
-                className="px-2.5 py-1 bg-stone-100 hover:bg-stone-200 rounded-lg text-stone-700 font-medium whitespace-nowrap transition"
-              >
-                "Documents ready"
-              </button>
-            </div>
+            {/* Quick Scheme-Specific Answer Suggestion Chips */}
+            {currentStep?.options && Array.isArray(currentStep.options) && (
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs">
+                <span className="text-stone-400 font-semibold text-[11px] shrink-0">Quick Options:</span>
+                {currentStep.options.map((opt, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => handleSendMessage(opt)}
+                    className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 rounded-xl text-stone-700 font-medium whitespace-nowrap transition text-xs border border-stone-200"
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Input Bar with Voice (STT) and Audio Readout (TTS) */}
             <div className="pt-2 border-t border-stone-100 space-y-2">
@@ -401,7 +497,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
                 {/* Voice Input (Microphone) */}
                 <button
                   type="button"
-                  onClick={isListening ? stopListening : () => startListening({ lang: 'en-IN' })}
+                  onClick={isListening ? stopListening : () => startListening({ lang: currentLang })}
                   className={`p-3 rounded-2xl transition shadow-2xs shrink-0 flex items-center justify-center ${
                     isListening
                       ? 'bg-red-600 text-white ring-4 ring-red-200 animate-pulse'
@@ -418,7 +514,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
                   value={inputMessage}
                   onChange={(e) => setInputMessage(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-                  placeholder={isListening ? 'Listening to speech...' : 'Type or speak your answer...'}
+                  placeholder={isListening ? (currentLang === 'kn-IN' ? 'ಧ್ವನಿ ಆಲಿಸಲಾಗುತ್ತಿದೆ...' : currentLang === 'hi-IN' ? 'आवाज़ सुनी जा रही है...' : 'Listening to speech...') : currentStep?.placeholder || t('workflow.answerPlaceholder', 'Type or speak your answer...')}
                   className="flex-1 bg-stone-50 border border-stone-300 rounded-2xl px-4 py-3 text-xs text-stone-800 placeholder-stone-400 focus:outline-none focus:border-kisan-green-600 focus:ring-2 focus:ring-kisan-green-600/10 transition"
                 />
 
@@ -431,7 +527,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
                         stopSpeaking();
                       } else {
                         const lastAssistantMsg = [...conversation].reverse().find(m => m.role === 'assistant');
-                        if (lastAssistantMsg) speak(lastAssistantMsg.text);
+                        if (lastAssistantMsg) speak(lastAssistantMsg.text, { lang: currentLang });
                       }
                     }}
                     className="p-3 rounded-2xl border border-stone-200 text-stone-600 hover:bg-stone-50 transition shrink-0"
@@ -454,13 +550,13 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
               </div>
 
               <div className="flex items-center justify-between text-[11px] text-stone-400 px-1 pt-1">
-                <span>Microphone speech-to-text active (en-IN)</span>
+                <span>{currentLang === 'kn-IN' ? 'ಮೈಕ್ರೊಫೋನ್ ಸಕ್ರಿಯವಾಗಿದೆ (kn-IN)' : currentLang === 'hi-IN' ? 'माइक्रोफ़ोन सक्रिय है (hi-IN)' : 'Microphone calibrated for Indian English (en-IN)'}</span>
                 <button
                   type="button"
-                  onClick={() => setStage('review')}
+                  onClick={handleProceedToReview}
                   className="font-bold text-kisan-green-800 hover:underline inline-flex items-center gap-1"
                 >
-                  <span>Skip to Form Review</span>
+                  <span>{t('workflow.nextQuestionButton', 'Review Application')}</span>
                   <ArrowRight className="w-3 h-3" />
                 </button>
               </div>
@@ -468,27 +564,34 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
 
           </div>
 
-          {/* Right Column (5 cols): Live Editable Application Form */}
+          {/* Right Column (5 cols): Live Editable Application Form (Scheme-Specific) */}
           <div className="lg:col-span-5 p-5 sm:p-6 bg-stone-50/50 space-y-4">
             <div className="flex items-center justify-between border-b border-stone-200 pb-2">
               <div className="flex items-center gap-2">
                 <FileText className="w-4 h-4 text-kisan-green-700" />
                 <h3 className="font-bold text-stone-900 text-xs sm:text-sm">
-                  Live Application Fields
+                  {scheme?.category} {isKn ? 'ವಿವರಗಳು' : isHi ? 'विवरण' : 'Fields'}
                 </h3>
               </div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-stone-200 text-stone-700">
-                Directly Editable
+                {isKn ? 'ನೇರವಾಗಿ ತಿದ್ದಬಹುದು' : isHi ? 'सीधे संपादन योग्य' : 'Directly Editable'}
               </span>
             </div>
 
             <p className="text-[11px] text-stone-500 leading-relaxed">
-              These fields populate in real-time as you speak with the assistant. You can also click and edit any field directly.
+              {isKn 
+                ? 'ಈ ವಿವರಗಳು ಧ್ವನಿ ಮೂಲಕ ಸಂಗ್ರಹಿಸಿದ ಉತ್ತರಗಳನ್ನು ತೋರಿಸುತ್ತವೆ. ನೀವು ಯಾವುದೇ ವಿವರವನ್ನು ನೇರವಾಗಿ ಬದಲಾಯಿಸಬಹುದು.' 
+                : isHi 
+                ? 'ये इनपुट ध्वनि द्वारा निकाले गए उत्तरों को दर्शाते हैं। आप किसी भी मान को सीधे संपादित कर सकते हैं।' 
+                : 'These inputs reflect answers extracted via voice. You can edit any value directly.'}
             </p>
 
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3 text-xs max-h-[380px] overflow-y-auto pr-1">
+              {/* Common Identification */}
               <div>
-                <label className="block font-bold text-stone-700 mb-1">Applicant Full Name</label>
+                <label className="block font-bold text-stone-700 mb-1">
+                  {isKn ? 'ಅರ್ಜಿದಾರರ ಹೆಸರು' : isHi ? 'आवेदक का नाम' : 'Applicant Name'} <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="text"
                   value={applicationData.applicantName || ''}
@@ -497,9 +600,199 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
                 />
               </div>
 
+              {/* Scheme-Specific Fields for PM-KISAN */}
+              {schemeNameLower.includes('pm-kisan') && (
+                <>
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">
+                      {isKn ? 'ಪಹಣಿ / ಆರ್‌ಟಿಸಿ ಖಾತಾ ಸಂಖ್ಯೆ' : isHi ? 'खतौनी / जमाबंदी संख्या' : 'Land Khata / RTC Survey Record No.'} <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={applicationData.khataNumber || ''}
+                      onChange={(e) => setApplicationData({ ...applicationData, khataNumber: e.target.value })}
+                      placeholder="e.g. RTC-442/A"
+                      className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600 font-mono text-xs"
+                    />
+                  </div>
+                  <div className="p-3 bg-white rounded-2xl border border-stone-200 space-y-2">
+                    <span className="font-bold text-[11px] text-stone-700 block uppercase">
+                      {isKn ? 'ಕಡ್ಡಾಯ ಪಿಎಂ-ಕಿಸಾನ್ ಪರಿಶೀಲನೆಗಳು' : isHi ? 'अनिवार्य पीएम-किसान सत्यापन' : 'Mandatory PM-KISAN Verification Checks'}
+                    </span>
+                    <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(applicationData.bankAccountConfirmed)}
+                        onChange={(e) => setApplicationData({ ...applicationData, bankAccountConfirmed: e.target.checked })}
+                        className="rounded text-kisan-green-700"
+                      />
+                      <span>{isKn ? 'ಆಧಾರ್ ಲಿಂಕ್ ಆದ ಬ್ಯಾಂಕ್ ಖಾತೆ ಸಕ್ರಿಯವಾಗಿದೆ (DBT)' : isHi ? 'आधार से जुड़ा बैंक खाता सक्रिय है (DBT)' : 'Aadhaar-Seeded Bank Account Active (DBT)'}</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(applicationData.nonExclusionConfirmed)}
+                        onChange={(e) => setApplicationData({ ...applicationData, nonExclusionConfirmed: e.target.checked })}
+                        className="rounded text-kisan-green-700"
+                      />
+                      <span>{isKn ? 'ವಿನಾಯಿತಿ ರಹಿತ ಘೋಷಣೆ (ಸರ್ಕಾರಿ ನೌಕರರಲ್ಲ / ತೆರಿಗೆದಾರರಲ್ಲ)' : isHi ? 'गैर-बहिष्कार सत्यापित (सरकारी/आयकर दाता नहीं)' : 'Non-Exclusion Verified (Not Govt/Tax Payer)'}</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(applicationData.aadhaarMobileLinked)}
+                        onChange={(e) => setApplicationData({ ...applicationData, aadhaarMobileLinked: e.target.checked })}
+                        className="rounded text-kisan-green-700"
+                      />
+                      <span>{isKn ? 'ಇ-ಕೆವೈಸಿ ಒಟಿಪಿಗಾಗಿ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ ಲಿಂಕ್ ಆಗಿದೆ' : isHi ? 'ई-केवाईसी ओटीपी हेतु मोबाइल नंबर लिंक है' : 'Mobile linked for OTP e-KYC'}</span>
+                    </label>
+                  </div>
+                </>
+              )}
+
+              {/* Scheme-Specific Fields for PMKSY */}
+              {schemeNameLower.includes('pmksy') && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-stone-700 mb-1">
+                        {isKn ? 'ಸೂಕ್ಷ್ಮ ನೀರಾವರಿ ವಿಧಾನ' : isHi ? 'सिंचाई प्रणाली प्रकार' : 'System Type'} <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={applicationData.microIrrigationType || 'Drip Irrigation'}
+                        onChange={(e) => setApplicationData({ ...applicationData, microIrrigationType: e.target.value })}
+                        className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
+                      >
+                        <option value="Drip Irrigation">{isKn ? 'ಹನಿ ನೀರಾವರಿ (Drip)' : isHi ? 'ड्रिप सिंचाई (Drip)' : 'Drip Irrigation'}</option>
+                        <option value="Sprinkler System">{isKn ? 'ಸಿಂಪಡಣೆ ನೀರಾವರಿ (Sprinkler)' : isHi ? 'स्प्रिंकलर सिंचाई (Sprinkler)' : 'Sprinkler System'}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-bold text-stone-700 mb-1">
+                        {isKn ? 'ಉದ್ದೇಶಿತ ವಿಸ್ತೀರ್ಣ (ಎಕರೆ)' : isHi ? 'प्रस्तावित रकबा (एकड़)' : 'Proposed Acreage'} <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={applicationData.proposedIrrigationAcreage || applicationData.landSizeAcres || 3.5}
+                        onChange={(e) => setApplicationData({ ...applicationData, proposedIrrigationAcreage: Number(e.target.value) })}
+                        className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">
+                      {isKn ? 'ಖಾತರಿಯಾದ ನೀರಿನ ಮೂಲ' : isHi ? 'सुनिश्चित जल स्रोत' : 'Assured Water Source'} <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={applicationData.waterSource || 'Borewell'}
+                      onChange={(e) => setApplicationData({ ...applicationData, waterSource: e.target.value })}
+                      className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
+                    >
+                      <option value="Borewell">{isKn ? 'ಬೋರ್‌ವೆಲ್' : isHi ? 'बोरवेल' : 'Borewell'}</option>
+                      <option value="Open Well">{isKn ? 'ತೆರೆದ ಬಾವಿ' : isHi ? 'खुला कुआं' : 'Open Well'}</option>
+                      <option value="Canal">{isKn ? 'ಕಾಲುವೆ' : isHi ? 'नहर' : 'Canal'}</option>
+                      <option value="Farm Pond">{isKn ? 'ಕೃಷಿ ಹೊಂಡ' : isHi ? 'खेत का तालाब' : 'Farm Pond'}</option>
+                    </select>
+                  </div>
+                  <div className="p-3 bg-white rounded-2xl border border-stone-200 space-y-2">
+                    <span className="font-bold text-[11px] text-stone-700 block uppercase">
+                      {isKn ? 'ಪಿಎಂಕೆಯಸ್‌ವೈ ದಾಖಲೆ ಪರಿಶೀಲನೆ' : isHi ? 'पीएमकेएसवाई दस्तावेज़ सत्यापन' : 'PMKSY Document Verification'}
+                    </span>
+                    <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(applicationData.waterCertificateReady)}
+                        onChange={(e) => setApplicationData({ ...applicationData, waterCertificateReady: e.target.checked })}
+                        className="rounded text-kisan-green-700"
+                      />
+                      <span>{isKn ? 'ವಿದ್ಯುತ್ ಬಿಲ್ / ನೀರಿನ ಪ್ರಮಾಣಪತ್ರ ಸಿದ್ಧವಾಗಿದೆ' : isHi ? 'बिजली बिल / जल प्रमाण पत्र तैयार है' : 'Electricity Bill / Water Certificate Ready'} <span className="text-red-500">*</span></span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-500">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(applicationData.soilWaterReportAvailable)}
+                        onChange={(e) => setApplicationData({ ...applicationData, soilWaterReportAvailable: e.target.checked })}
+                        className="rounded text-stone-500"
+                      />
+                      <span>{isKn ? 'ಮಣ್ಣು ಮತ್ತು ನೀರಿನ ಪರೀಕ್ಷಾ ವರದಿ (ಐಚ್ಛಿಕ)' : isHi ? 'मृदा एवं जल जांच रिपोर्ट (वैकल्पिक)' : 'Soil & Water Quality Test Report (Optional)'}</span>
+                    </label>
+                  </div>
+                </>
+              )}
+
+              {/* Scheme-Specific Fields for PMFBY */}
+              {(schemeNameLower.includes('pmfby') || schemeNameLower.includes('fasal bima')) && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-stone-700 mb-1">
+                        {isKn ? 'ವಿಮೆ ಮಾಡಿಸಿದ ಬೆಳೆ' : isHi ? 'बीमित फसल' : 'Insured Crop'} <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={applicationData.insuredCrop || 'Sugarcane'}
+                        onChange={(e) => setApplicationData({ ...applicationData, insuredCrop: e.target.value })}
+                        placeholder="e.g. Maize, Sugarcane"
+                        className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-stone-700 mb-1">
+                        {isKn ? 'ಬಿತ್ತನೆ ಹಂಗಾಮು' : isHi ? 'बुवाई का मौसम' : 'Sowing Season'} <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        value={applicationData.sowingSeason || 'Kharif'}
+                        onChange={(e) => setApplicationData({ ...applicationData, sowingSeason: e.target.value })}
+                        className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
+                      >
+                        <option value="Kharif">{isKn ? 'ಖಾರಿಫ್ (2% ಪ್ರೀಮಿಯಂ)' : isHi ? 'खरीफ (2% प्रीमियम)' : 'Kharif (2% Premium)'}</option>
+                        <option value="Rabi">{isKn ? 'ರಬಿ (1.5% ಪ್ರೀಮಿಯಂ)' : isHi ? 'रबी (1.5% प्रीमियम)' : 'Rabi (1.5% Premium)'}</option>
+                        <option value="Horticulture/Commercial">{isKn ? 'ತೋಟಗಾರಿಕೆ / ವಾಣಿಜ್ಯ (5% ಪ್ರೀಮಿಯಂ)' : isHi ? 'बागवानी / वाणिज्यिक (5% प्रीमियम)' : 'Horticulture (5% Premium)'}</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-stone-700 mb-1">
+                      {isKn ? 'ಬಿತ್ತನೆ ದಿನಾಂಕ' : isHi ? 'बुवाई की तारीख' : 'Sowing Date'} <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={applicationData.sowingDate || ''}
+                      onChange={(e) => setApplicationData({ ...applicationData, sowingDate: e.target.value })}
+                      placeholder="e.g. 15-Oct-2026"
+                      className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block font-bold text-stone-700 mb-1">{isKn ? 'ರೈತರ ವರ್ಗ' : isHi ? 'किसान श्रेणी' : 'Farmer Category'}</label>
+                      <select
+                        value={applicationData.farmerCategory || 'Non-Loanee Farmer'}
+                        onChange={(e) => setApplicationData({ ...applicationData, farmerCategory: e.target.value })}
+                        className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
+                      >
+                        <option value="Non-Loanee Farmer">{isKn ? 'ಸಾಲ ಪಡೆಯದ ರೈತರು' : isHi ? 'गैर-ऋणी किसान' : 'Non-Loanee Farmer'}</option>
+                        <option value="Loanee Farmer (KCC)">{isKn ? 'ಸಾಲ ಪಡೆದ ರೈತರು (KCC)' : isHi ? 'ऋणी किसान (KCC)' : 'Loanee Farmer (KCC)'}</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-bold text-stone-700 mb-1">{isKn ? 'ಸರ್ವೆ ಸಂಖ್ಯೆ' : isHi ? 'सर्वे संख्या' : 'Survey Number'}</label>
+                      <input
+                        type="text"
+                        value={applicationData.surveyNumber || 'Survey 18/2'}
+                        onChange={(e) => setApplicationData({ ...applicationData, surveyNumber: e.target.value })}
+                        className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600 font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {/* Location details */}
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">State</label>
+                  <label className="block font-bold text-stone-700 mb-1">{isKn ? 'ರಾಜ್ಯ' : isHi ? 'राज्य' : 'State'}</label>
                   <input
                     type="text"
                     value={applicationData.state || ''}
@@ -508,7 +801,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-stone-700 mb-1">District</label>
+                  <label className="block font-bold text-stone-700 mb-1">{isKn ? 'ಜಿಲ್ಲೆ' : isHi ? 'ज़िला' : 'District'}</label>
                   <input
                     type="text"
                     value={applicationData.district || ''}
@@ -517,74 +810,15 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
                   />
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-bold text-stone-700 mb-1">Land Size (Acres)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={applicationData.landSizeAcres || ''}
-                    onChange={(e) => setApplicationData({ ...applicationData, landSizeAcres: Number(e.target.value) })}
-                    className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-stone-700 mb-1">Survey / Khata No.</label>
-                  <input
-                    type="text"
-                    value={applicationData.khataNumber || ''}
-                    onChange={(e) => setApplicationData({ ...applicationData, khataNumber: e.target.value })}
-                    placeholder="e.g. RTC-442/A"
-                    className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-stone-700 mb-1">Irrigation System</label>
-                <input
-                  type="text"
-                  value={applicationData.irrigationType || ''}
-                  onChange={(e) => setApplicationData({ ...applicationData, irrigationType: e.target.value })}
-                  className="w-full px-3 py-2 bg-white rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600"
-                />
-              </div>
-
-              {/* Document Readiness Indicators */}
-              <div className="p-3 rounded-2xl bg-white border border-stone-200 space-y-1.5">
-                <span className="font-bold text-[11px] text-stone-700 block uppercase">
-                  Required Documents Checklist
-                </span>
-                <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-700">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(applicationData.aadhaarReady)}
-                    onChange={(e) => setApplicationData({ ...applicationData, aadhaarReady: e.target.checked })}
-                    className="rounded text-kisan-green-700 focus:ring-0"
-                  />
-                  <span>Aadhaar Card linked to Mobile</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-700">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(applicationData.bankPassbookReady)}
-                    onChange={(e) => setApplicationData({ ...applicationData, bankPassbookReady: e.target.checked })}
-                    className="rounded text-kisan-green-700 focus:ring-0"
-                  />
-                  <span>Aadhaar-Seeded Bank Account / Passbook</span>
-                </label>
-              </div>
-
             </div>
 
             <div className="pt-2">
               <button
                 type="button"
-                onClick={() => setStage('review')}
+                onClick={handleProceedToReview}
                 className="w-full py-2.5 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-xs shadow-2xs transition flex items-center justify-center gap-2"
               >
-                <span>Preview Complete Application</span>
+                <span>{t('workflow.nextQuestionButton', 'Preview Application & Eligibility Check')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -593,28 +827,92 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
         </div>
       )}
 
-      {/* 4. Complete Application Preview & Farmer Review Stage */}
+      {/* 4. Complete Application Preview & Safe Eligibility Review Stage */}
       {stage === 'review' && (
         <div className="p-6 sm:p-8 space-y-6 max-w-3xl mx-auto">
           
           <div className="text-center space-y-1.5">
             <span className="text-xs font-extrabold uppercase px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
-              Awaiting Farmer Approval
+              {t('applications.awaitingCount', 'Awaiting Farmer Approval')}
             </span>
             <h3 className="text-xl sm:text-2xl font-black text-stone-900">
-              Review Application Details
+              {t('workflow.reviewTitle', 'Review Scheme Application & Eligibility')}
             </h3>
             <p className="text-xs text-stone-500 max-w-lg mx-auto">
-              Please inspect the extracted data below. Once approved, KisanSetu AI will generate a demo reference number and record the simulated submission.
+              {t('workflow.reviewSubtitle', 'Please inspect the scheme-specific application parameters below. Our engine safely evaluates eligibility against verified database rules.')}
             </p>
           </div>
 
-          {/* Structured Preview Card */}
+          {/* Safety & Eligibility Determination Card */}
+          {eligibilityEvaluation && (
+            <div className={`p-5 rounded-3xl border text-xs space-y-3 ${
+              eligibilityEvaluation.badgeColor === 'emerald'
+                ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950'
+                : eligibilityEvaluation.badgeColor === 'amber'
+                ? 'bg-amber-50/80 border-amber-200 text-amber-950'
+                : 'bg-red-50/80 border-red-200 text-red-950'
+            }`}>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  {eligibilityEvaluation.badgeColor === 'emerald' ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+                  ) : eligibilityEvaluation.badgeColor === 'amber' ? (
+                    <HelpCircle className="w-5 h-5 text-amber-700 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-5 h-5 text-red-700 shrink-0" />
+                  )}
+                  <span className="font-extrabold text-sm tracking-tight">
+                    {eligibilityEvaluation.status}
+                  </span>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/70 border border-current">
+                  {isKn ? 'ಡೇಟಾಬೇಸ್ ಪರಿಶೀಲಿತ ನಿಯಮಗಳು' : isHi ? 'डेटाबेस सत्यापित मानदंड' : 'Database Verified Criteria'}
+                </span>
+              </div>
+
+              <p className="text-xs leading-relaxed font-medium">
+                {eligibilityEvaluation.summary}
+              </p>
+
+              {eligibilityEvaluation.reasons && eligibilityEvaluation.reasons.length > 0 && (
+                <div className="space-y-1 pt-1">
+                  <span className="font-bold text-[11px] uppercase tracking-wide opacity-80">
+                    {isKn ? 'ಪರಿಶೀಲಿಸಿದ ಮಾನದಂಡ ಅಂಶಗಳು:' : isHi ? 'सत्यापित मानदंड कारक:' : 'Verified Criteria Factors:'}
+                  </span>
+                  <ul className="list-disc list-inside space-y-0.5 text-[11px] opacity-90">
+                    {eligibilityEvaluation.reasons.map((r, i) => (
+                      <li key={i}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {eligibilityEvaluation.missingItems && eligibilityEvaluation.missingItems.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-white/60 border border-current/20 space-y-1">
+                  <span className="font-bold text-[11px] text-amber-900 block">
+                    {isKn ? 'ಭೌತಿಕ ಪರಿಶೀಲನೆಗೆ ಬಾಕಿ ಇರುವ ಮಾಹಿತಿ:' : isHi ? 'भौतिक सत्यापन हेतु लंबित जानकारी:' : 'Information Pending Physical Verification:'}
+                  </span>
+                  <ul className="list-disc list-inside space-y-0.5 text-[11px] text-amber-900">
+                    {eligibilityEvaluation.missingItems.map((m, i) => (
+                      <li key={i}>{m}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <p className="text-[10px] opacity-75 italic pt-1 border-t border-current/20">
+                {eligibilityEvaluation.disclaimer}
+              </p>
+            </div>
+          )}
+
+          {/* Structured Application Preview Card */}
           <div className="bg-stone-50 rounded-3xl border border-stone-200 p-6 space-y-5 text-xs">
-            
             <div className="flex items-center justify-between border-b border-stone-200 pb-3">
               <div>
-                <span className="text-stone-400 font-bold uppercase text-[10px]">Target Scheme</span>
+                <span className="text-stone-400 font-bold uppercase text-[10px]">
+                  {isKn ? 'ಅರ್ಜಿ ಸಲ್ಲಿಸುತ್ತಿರುವ ಯೋಜನೆ' : isHi ? 'लक्षित सरकारी योजना' : 'Target Scheme'}
+                </span>
                 <p className="font-bold text-sm text-stone-900">{scheme?.scheme_name}</p>
               </div>
               <span className="font-bold px-2.5 py-1 rounded-md bg-kisan-green-100 text-kisan-green-800 text-[11px]">
@@ -624,49 +922,122 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <span className="text-stone-400 font-semibold block text-[11px]">Applicant Name</span>
+                <span className="text-stone-400 font-semibold block text-[11px]">
+                  {isKn ? 'ಅರ್ಜಿದಾರರ ಹೆಸರು' : isHi ? 'आवेदक का नाम' : 'Applicant Name'}
+                </span>
                 <span className="font-bold text-stone-800 text-sm">{applicationData.applicantName}</span>
               </div>
               <div>
-                <span className="text-stone-400 font-semibold block text-[11px]">Contact Mobile</span>
+                <span className="text-stone-400 font-semibold block text-[11px]">
+                  {isKn ? 'ಸಂಪರ್ಕ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ' : isHi ? 'संपर्क मोबाइल' : 'Contact Mobile'}
+                </span>
                 <span className="font-bold text-stone-800 text-sm">+91 {applicationData.phone}</span>
               </div>
               <div>
-                <span className="text-stone-400 font-semibold block text-[11px]">Location</span>
+                <span className="text-stone-400 font-semibold block text-[11px]">
+                  {isKn ? 'ಸ್ಥಳ (ಜಿಲ್ಲೆ, ರಾಜ್ಯ)' : isHi ? 'स्थान (ज़िला, राज्य)' : 'Location'}
+                </span>
                 <span className="font-bold text-stone-800">{applicationData.district}, {applicationData.state}</span>
               </div>
-              <div>
-                <span className="text-stone-400 font-semibold block text-[11px]">Cultivable Landholding</span>
-                <span className="font-bold text-stone-800">{applicationData.landSizeAcres} Acres ({applicationData.khataNumber})</span>
-              </div>
-              <div>
-                <span className="text-stone-400 font-semibold block text-[11px]">Irrigation Infrastructure</span>
-                <span className="font-bold text-stone-800">{applicationData.irrigationType}</span>
-              </div>
-              <div>
-                <span className="text-stone-400 font-semibold block text-[11px]">Application Mode</span>
-                <span className="font-bold text-stone-800">Voice-Guided Assistant</span>
-              </div>
-            </div>
 
-            <div className="pt-3 border-t border-stone-200 space-y-2">
-              <span className="text-stone-400 font-semibold block text-[11px]">Verified Document Attachments</span>
-              <div className="flex flex-wrap gap-2">
-                <span className="px-2.5 py-1 rounded-lg bg-white border border-stone-200 font-bold text-stone-700 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  Aadhaar e-KYC Ready
-                </span>
-                <span className="px-2.5 py-1 rounded-lg bg-white border border-stone-200 font-bold text-stone-700 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  Pahani / Land Khata Verified
-                </span>
-                <span className="px-2.5 py-1 rounded-lg bg-white border border-stone-200 font-bold text-stone-700 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  DBT Bank Account Verified
-                </span>
-              </div>
-            </div>
+              {/* Dynamic scheme preview fields */}
+              {schemeNameLower.includes('pm-kisan') && (
+                <>
+                  <div>
+                    <span className="text-stone-400 font-semibold block text-[11px]">
+                      {isKn ? 'ಪಹಣಿ / ಆರ್‌ಟಿಸಿ ದಾಖಲೆ' : isHi ? 'खतौनी / जमाबंदी रिकॉर्ड' : 'Pahani / RTC Record'}
+                    </span>
+                    <span className="font-bold text-stone-800">{applicationData.khataNumber}</span>
+                  </div>
+                  <div>
+                    <span className="text-stone-400 font-semibold block text-[11px]">
+                      {isKn ? 'ಡಿಬಿಟಿ ಬ್ಯಾಂಕ್ ಖಾತೆ ಸ್ಥಿತಿ' : isHi ? 'डीबीटी बैंक खाता स्थिति' : 'DBT Bank Account Status'}
+                    </span>
+                    <span className="font-bold text-stone-800">
+                      {applicationData.bankAccountConfirmed 
+                        ? (isKn ? 'ಸಕ್ರಿಯ ಆಧಾರ್ ಜೋಡಿತ ಬ್ಯಾಂಕ್ ಖಾತೆ' : isHi ? 'सक्रिय आधार लिंक बैंक खाता' : 'Active Aadhaar-Seeded Bank Account') 
+                        : (isKn ? 'ಖಚಿತಪಡಿಸಲು ಬಾಕಿಯಿದೆ' : isHi ? 'सत्यापन बाकी' : 'Pending Confirmation')}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-stone-400 font-semibold block text-[11px]">
+                      {isKn ? 'ಶಾಸನಬದ್ಧ ವಿನಾಯಿತಿ ರಹಿತ' : isHi ? 'सांविधिक गैर-बहिष्कार' : 'Statutory Non-Exclusion'}
+                    </span>
+                    <span className="font-bold text-stone-800">
+                      {applicationData.nonExclusionConfirmed 
+                        ? (isKn ? 'ದೃಢೀಕರಿಸಲಾಗಿದೆ (ಸರ್ಕಾರಿ ನೌಕರಿ/ತೆರಿಗೆದಾರರಲ್ಲ)' : isHi ? 'सत्यापित (सरकारी पद/आयकर दाता नहीं)' : 'Verified (No Govt Posts / Non-Tax Payer)') 
+                        : (isKn ? 'ಹೊರಗುಳಿಯುವ ವರ್ಗದಲ್ಲಿದೆ' : isHi ? 'अपात्र श्रेणी में' : 'Excluded')}
+                    </span>
+                  </div>
+                </>
+              )}
 
+              {schemeNameLower.includes('pmksy') && (
+                <>
+                  <div>
+                    <span className="text-stone-400 font-semibold block text-[11px]">
+                      {isKn ? 'ಪದ್ಧತಿ ಮತ್ತು ವಿಸ್ತೀರ್ಣ' : isHi ? 'प्रणाली एवं रकबा' : 'System & Acreage'}
+                    </span>
+                    <span className="font-bold text-stone-800">
+                      {applicationData.microIrrigationType || 'Drip'} ({applicationData.proposedIrrigationAcreage || applicationData.landSizeAcres} {isKn ? 'ಎಕರೆ' : isHi ? 'एकड़' : 'Acres'})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-stone-400 font-semibold block text-[11px]">
+                      {isKn ? 'ಖಾತರಿಯಾದ ನೀರಿನ ಮೂಲ' : isHi ? 'सुनिश्चित जल स्रोत' : 'Assured Water Source'}
+                    </span>
+                    <span className="font-bold text-stone-800">{applicationData.waterSource || 'Borewell'}</span>
+                  </div>
+                  <div>
+                    <span className="text-stone-400 font-semibold block text-[11px]">
+                      {isKn ? 'ನೀರಿನ ಮೂಲ ಪುರಾವೆ' : isHi ? 'जल स्रोत प्रमाण' : 'Water Source Proof'}
+                    </span>
+                    <span className="font-bold text-stone-800">
+                      {applicationData.waterCertificateReady 
+                        ? (isKn ? 'ವಿದ್ಯುತ್ ಬಿಲ್ / ಜಲ ಪ್ರಮಾಣಪತ್ರ ಸಿದ್ಧವಾಗಿದೆ' : isHi ? 'बिजली बिल / जल प्रमाण पत्र तैयार' : 'Electricity Bill / Water Certificate Ready') 
+                        : (isKn ? 'ಬಾಕಿ' : isHi ? 'बाकी' : 'Pending')}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-stone-400 font-semibold block text-[11px]">
+                      {isKn ? 'ಮಣ್ಣು ಮತ್ತು ನೀರಿನ ಪರೀಕ್ಷೆ (ಐಚ್ಛಿಕ)' : isHi ? 'मृदा एवं जल जांच (वैकल्पिक)' : 'Soil & Water Test (Optional)'}
+                    </span>
+                    <span className="font-bold text-stone-800">
+                      {applicationData.soilWaterReportAvailable 
+                        ? (isKn ? 'ವರದಿ ಲಭ್ಯವಿದೆ' : isHi ? 'जांच रिपोर्ट उपलब्ध' : 'Report Available') 
+                        : (isKn ? 'ಒದಗಿಸಲಾಗಿಲ್ಲ (ಐಚ್ಛಿಕ)' : isHi ? 'नहीं दी गई (वैकल्पिक)' : 'Not Provided (Optional)')}
+                    </span>
+                  </div>
+                </>
+              )}
+
+              {(schemeNameLower.includes('pmfby') || schemeNameLower.includes('fasal bima')) && (
+                <>
+                  <div>
+                    <span className="text-stone-400 font-semibold block text-[11px]">
+                      {isKn ? 'ವಿಮೆ ಮಾಡಿದ ಬೆಳೆ ಮತ್ತು ಹಂಗಾಮು' : isHi ? 'बीमित फसल एवं मौसम' : 'Insured Crop & Season'}
+                    </span>
+                    <span className="font-bold text-stone-800">
+                      {applicationData.insuredCrop || 'Sugarcane'} ({applicationData.sowingSeason || 'Kharif'})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-stone-400 font-semibold block text-[11px]">
+                      {isKn ? 'ಬಿತ್ತನೆ ದಿನಾಂಕ ಮತ್ತು ಸರ್ವೆ' : isHi ? 'बुवाई तिथि एवं सर्वे' : 'Sowing Date & Survey'}
+                    </span>
+                    <span className="font-bold text-stone-800">
+                      {applicationData.sowingDate || 'Recent'} ({applicationData.surveyNumber || 'Survey 18/2'})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-stone-400 font-semibold block text-[11px]">
+                      {isKn ? 'ರೈತರ ದಾಖಲಾತಿ ವರ್ಗ' : isHi ? 'किसान श्रेणी' : 'Farmer Category'}
+                    </span>
+                    <span className="font-bold text-stone-800">{applicationData.farmerCategory || 'Non-Loanee Farmer'}</span>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
           {/* Farmer Explicit Approval Checkbox */}
@@ -679,7 +1050,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
                 className="mt-1 rounded text-kisan-green-700 focus:ring-0 w-4 h-4"
               />
               <span className="text-stone-800 font-medium leading-relaxed">
-                I, <strong>{applicationData.applicantName}</strong>, hereby verify that the details provided above are accurate to the best of my knowledge and grant explicit approval to generate this demo submission.
+                {t('workflow.farmerConsent', { name: applicationData.applicantName })}
               </span>
             </label>
           </div>
@@ -687,7 +1058,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
           {/* Disclaimer Warning */}
           <div className="flex items-center gap-2 text-stone-400 text-[11px] justify-center">
             <ShieldCheck className="w-4 h-4 text-stone-500" />
-            <span>Simulated demonstration. No real government credentials or passwords requested.</span>
+            <span>{t('applications.guardrailDesc', 'Simulated demonstration. No real government credentials or passwords requested.')}</span>
           </div>
 
           {/* Action Buttons */}
@@ -698,7 +1069,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
               className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-stone-300 font-bold text-xs text-stone-700 hover:bg-stone-50 transition"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Edit Fields</span>
+              <span>{t('common.edit', 'Back to Edit Fields')}</span>
             </button>
 
             <button
@@ -708,7 +1079,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 disabled:opacity-40 text-white font-black text-xs shadow-md shadow-kisan-green-700/20 transition"
             >
               <FileCheck className="w-4 h-4 text-kisan-amber-400" />
-              <span>{isProcessing ? 'Recording Submission...' : 'Approve & Submit Demo Application'}</span>
+              <span>{isProcessing ? t('common.loading', 'Recording...') : t('workflow.approveAndSimulate', 'Approve & Submit Demo Application')}</span>
             </button>
           </div>
 
@@ -725,7 +1096,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
 
           <div className="space-y-2">
             <h3 className="text-2xl font-black text-stone-900 tracking-tight">
-              Application Demo Submitted!
+              {t('workflow.demoSubmittedTitle', 'Application Demo Submitted!')}
             </h3>
             <p className="text-xs sm:text-sm text-stone-600">
               Your voice-guided application for <strong>{scheme?.scheme_name}</strong> has been approved and recorded in the database.
@@ -735,13 +1106,13 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
           {/* Generated Reference Number Card */}
           <div className="p-5 rounded-2xl bg-stone-50 border border-stone-200 space-y-1.5">
             <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider block">
-              Generated Demo Reference Number
+              {t('applications.referenceNumber', 'Generated Demo Reference Number')}
             </span>
             <p className="font-mono text-xl sm:text-2xl font-black text-kisan-green-800">
               {submissionResult?.referenceNumber || 'KS-SIM-RECORDED'}
             </p>
             <p className="text-[11px] text-stone-500">
-              Timestamp: {new Date().toLocaleString('en-IN')}
+              Timestamp: {new Date().toLocaleString(currentLang === 'kn-IN' ? 'kn-IN' : currentLang === 'hi-IN' ? 'hi-IN' : 'en-IN')}
             </p>
           </div>
 
@@ -750,10 +1121,10 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
             <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
             <div>
               <p className="font-bold text-amber-900 text-xs uppercase tracking-wide">
-                Demo Submission — Not Submitted to Government Portal
+                {t('workflow.demoDisclaimerBadge', 'Demo Submission — Not Submitted to Government Portal')}
               </p>
               <p className="text-[11px] text-amber-800 leading-relaxed mt-0.5">
-                This prototype simulates the complete application automation lifecycle. No official government portal submission was executed, and no Aadhaar OTP or bank passwords were requested.
+                {t('workflow.demoExplanation', 'This prototype simulates the complete application automation lifecycle. No official government portal submission was executed, and no Aadhaar OTP or bank passwords were requested.')}
               </p>
             </div>
           </div>
@@ -765,7 +1136,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
               onClick={() => navigate('/applications')}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-xs shadow-2xs transition"
             >
-              <span>View in Applications Tracker</span>
+              <span>{t('workflow.doneButton', 'View in Applications Tracker')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button
@@ -773,7 +1144,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
               onClick={onCancel}
               className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-stone-300 text-xs font-bold text-stone-700 hover:bg-stone-50 transition"
             >
-              Back to Schemes
+              {t('common.back', 'Back to Schemes')}
             </button>
           </div>
 

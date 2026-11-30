@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { 
   LogIn, 
   UserPlus, 
@@ -17,6 +18,7 @@ import {
 import { useFarmer } from '../context/FarmerContext.jsx';
 
 export default function LoginPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { farmer, loadDemoProfile, updateProfile } = useFarmer();
   const [activeTab, setActiveTab] = useState('login'); // 'login' | 'register'
@@ -35,12 +37,12 @@ export default function LoginPage() {
     setStatusMsg(null);
     try {
       await loadDemoProfile();
-      setStatusMsg('Demo profile (Ramesh Patil) loaded successfully!');
+      setStatusMsg(t('login.quickDemoLogin', 'Demo profile loaded successfully!'));
       setTimeout(() => {
         navigate('/dashboard');
       }, 700);
     } catch (err) {
-      setStatusMsg(`Failed: ${err.message}`);
+      setStatusMsg(`${t('common.error', 'Failed')}: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -49,7 +51,7 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!phone || phone.trim().length < 10) {
-      alert('Please enter a valid 10-digit mobile number');
+      alert(t('login.phonePlaceholder', 'Please enter a valid 10-digit mobile number'));
       return;
     }
     setLoading(true);
@@ -62,12 +64,12 @@ export default function LoginPage() {
         district,
         landSize: Number(landSize) || 2.5,
       });
-      setStatusMsg('Profile synchronized with Supabase!');
+      setStatusMsg(t('farm.profileSavedSuccess', 'Profile synchronized with Supabase!'));
       setTimeout(() => {
         navigate('/dashboard');
       }, 700);
     } catch (err) {
-      setStatusMsg(`Error: ${err.message}`);
+      setStatusMsg(`${t('common.error', 'Error')}: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -82,10 +84,10 @@ export default function LoginPage() {
           <LogIn className="w-6 h-6" />
         </div>
         <h1 className="text-2xl font-black text-stone-900 tracking-tight">
-          {activeTab === 'login' ? 'Farmer Sign In' : 'Farmer Registration'}
+          {activeTab === 'login' ? t('login.title', 'Farmer Sign In') : t('nav.farmerProfile', 'Farmer Registration')}
         </h1>
         <p className="text-xs sm:text-sm text-stone-500">
-          Access your shared profile, scheme applications, and farm ledger
+          {t('login.subtitle', 'Access your shared profile, scheme applications, and farm ledger')}
         </p>
       </div>
 
@@ -95,10 +97,10 @@ export default function LoginPage() {
           <div className="space-y-0.5">
             <div className="flex items-center gap-1.5 font-bold text-emerald-900">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Active Profile: {farmer.full_name}</span>
+              <span>{farmer.full_name}</span>
             </div>
             <p className="text-emerald-700">
-              {farmer.district}, {farmer.state} • {farmer.farm?.land_size || 0} acres
+              {farmer.district}, {farmer.state} • {farmer.farm?.land_size || 0} {t('common.acres', 'acres')}
             </p>
           </div>
           <button
@@ -106,7 +108,7 @@ export default function LoginPage() {
             onClick={() => navigate('/dashboard')}
             className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-xs hover:bg-emerald-800 transition shadow-2xs"
           >
-            Go to App
+            {t('nav.dashboard', 'Go to App')}
           </button>
         </div>
       )}
@@ -118,10 +120,10 @@ export default function LoginPage() {
         <div className="p-3.5 rounded-2xl bg-gradient-to-r from-kisan-green-50 to-amber-50 border border-kisan-green-200 text-xs space-y-2">
           <div className="flex items-center gap-1.5 font-bold text-kisan-green-950">
             <Sparkles className="w-4 h-4 text-kisan-amber-600" />
-            <span>1-Click Hackathon Evaluator Profile</span>
+            <span>{t('login.quickDemoLogin', '1-Click Hackathon Evaluator Profile')}</span>
           </div>
           <p className="text-stone-600 text-[11px] leading-relaxed">
-            Instantly load standard farmer test profile (Ramesh Patil • Karnataka • 3.5 acres • Sugarcane & Maize).
+            {t('login.demoNotice', 'Instantly load standard farmer test profile (Ramesh Patil • Karnataka • 3.5 acres • Sugarcane & Maize).')}
           </p>
           <button
             type="button"
@@ -130,7 +132,7 @@ export default function LoginPage() {
             className="w-full py-2.5 px-3 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-xs shadow-2xs transition flex items-center justify-center gap-1.5"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Load Demo Farmer Profile</span>
+            <span>{t('login.quickDemoLogin', 'Load Demo Farmer Profile')}</span>
           </button>
         </div>
 
@@ -145,7 +147,7 @@ export default function LoginPage() {
                 : 'hover:text-stone-900'
             }`}
           >
-            Sign In with Phone
+            {t('login.verifyLogin', 'Sign In with Phone')}
           </button>
           <button
             type="button"
@@ -156,7 +158,7 @@ export default function LoginPage() {
                 : 'hover:text-stone-900'
             }`}
           >
-            Register New Farmer
+            {t('nav.farmerProfile', 'Register New Farmer')}
           </button>
         </div>
 
@@ -165,14 +167,14 @@ export default function LoginPage() {
           {activeTab === 'register' && (
             <div>
               <label className="block text-xs font-bold text-stone-700 mb-1.5">
-                Full Legal Name
+                {t('farm.farmName', 'Full Legal Name')}
               </label>
               <input
                 type="text"
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Ramesh Patil"
+                placeholder="Ramesh Patil"
                 className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:border-kisan-green-600 focus:ring-2 focus:ring-kisan-green-600/10 transition"
               />
             </div>
@@ -180,7 +182,7 @@ export default function LoginPage() {
 
           <div>
             <label className="block text-xs font-bold text-stone-700 mb-1.5">
-              Mobile Number (10 digits)
+              {t('login.phoneLabel', 'Mobile Number (10 digits)')}
             </label>
             <div className="relative">
               <span className="absolute left-3.5 top-2.5 text-xs font-bold text-stone-400">
@@ -203,7 +205,7 @@ export default function LoginPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1.5">
-                    State
+                    {t('farm.location', 'State')}
                   </label>
                   <input
                     type="text"
@@ -216,7 +218,7 @@ export default function LoginPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-stone-700 mb-1.5">
-                    District
+                    {t('farm.location', 'District')}
                   </label>
                   <input
                     type="text"
@@ -231,7 +233,7 @@ export default function LoginPage() {
 
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1.5">
-                  Cultivable Landholding (Acres)
+                  {t('farm.landSize', 'Cultivable Landholding (Acres)')}
                 </label>
                 <input
                   type="number"
@@ -258,7 +260,7 @@ export default function LoginPage() {
             disabled={loading}
             className="w-full py-3 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-sm shadow-md shadow-kisan-green-700/20 transition flex items-center justify-center gap-2 group"
           >
-            <span>{activeTab === 'login' ? 'Continue to Dashboard' : 'Save & Register Profile'}</span>
+            <span>{activeTab === 'login' ? t('nav.dashboard', 'Continue to Dashboard') : t('farm.saveChanges', 'Save & Register Profile')}</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
           </button>
         </form>
@@ -266,7 +268,7 @@ export default function LoginPage() {
         {/* Security Assurance */}
         <div className="flex items-center justify-center gap-1.5 text-[11px] text-stone-400 font-medium pt-2">
           <ShieldCheck className="w-3.5 h-3.5 text-kisan-green-600" />
-          <span>Secured with Supabase Database</span>
+          <span>{t('dashboard.dbConnected', 'Secured with Supabase Database')}</span>
         </div>
 
       </div>

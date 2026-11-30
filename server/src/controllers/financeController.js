@@ -1,4 +1,5 @@
 import { supabase, isConfigured } from '../config/supabase.js';
+import { generateFinancialGuidance } from '../services/financeInsightsService.js';
 
 /**
  * Pure deterministic arithmetic functions (zero AI hallucination)
@@ -98,11 +99,72 @@ export async function getFinanceSummary(req, res, next) {
     }
 
     const stats = calculateLedgerTotals(transactions || []);
+    const language = req.query.language || 'en-IN';
+    const guidance = generateFinancialGuidance({
+      ...stats,
+      transactions: transactions || [],
+    }, language);
 
     res.json({
       success: true,
       stats,
+      guidance,
       transactions: transactions || [],
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /api/finance/insights
+ */
+export async function getFinancialInsights(req, res, next) {
+  try {
+    if (!isConfigured || !supabase) {
+      return res.status(503).json({
+        success: false,
+        error: { message: 'Database service is currently unconfigured.' },
+      });
+    }
+
+    let { farmer_id, language = 'en-IN' } = req.query;
+
+    if (!farmer_id) {
+      const { data: latestFarmer } = await supabase
+        .from('farmers')
+        .select('id')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (latestFarmer) {
+        farmer_id = latestFarmer.id;
+      }
+    }
+
+    let query = supabase
+      .from('farm_transactions')
+      .select('*')
+      .order('transaction_date', { ascending: false });
+
+    if (farmer_id) {
+      query = query.eq('farmer_id', farmer_id);
+    }
+
+    const { data: transactions, error } = await query;
+    if (error) throw error;
+
+    const stats = calculateLedgerTotals(transactions || []);
+    const guidance = generateFinancialGuidance({
+      ...stats,
+      transactions: transactions || [],
+    }, language);
+
+    res.json({
+      success: true,
+      data: guidance,
+      stats,
     });
   } catch (error) {
     next(error);
@@ -161,6 +223,10 @@ export async function createTransaction(req, res, next) {
     }
 
     const cleanDate = transactionDate || new Date().toISOString().slice(0, 10);
+    let finalDescription = description ? description.trim() : `${cleanType.toUpperCase()} entry`;
+    if (req.body.cropName && !finalDescription.toLowerCase().includes(req.body.cropName.toLowerCase())) {
+      finalDescription = `${req.body.cropName}${req.body.quantitySold ? ` (${req.body.quantitySold})` : ''} - ${finalDescription}`;
+    }
 
     const { data: tx, error } = await supabase
       .from('farm_transactions')
@@ -168,9 +234,9 @@ export async function createTransaction(req, res, next) {
         farmer_id: farmerId,
         farm_id: farmId || null,
         transaction_type: cleanType,
-        category: category ? category.trim() : (cleanType === 'income' ? 'Harvest Sales' : 'Seeds & Inputs'),
+        category: category ? category.trim() : (cleanType === 'income' ? 'Crop sale income' : 'Other expenses'),
         amount: numAmount,
-        description: description ? description.trim() : `${cleanType.toUpperCase()} entry`,
+        description: finalDescription,
         transaction_date: cleanDate,
       })
       .select()
@@ -184,6 +250,112 @@ export async function createTransaction(req, res, next) {
       success: true,
       message: 'Transaction saved to farm ledger.',
       data: tx,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * PUT /api/finance/transactions/:id
+ * Updates an existing farm transaction
+ */
+export async function updateTransaction(req, res, next) {
+  try {
+    if (!isConfigured || !supabase) {
+      return res.status(503).json({
+        success: false,
+        error: { message: 'Database service is currently unconfigured.' },
+      });
+    }
+
+    const { id } = req.params;
+    const {
+      amount,
+      transactionType,
+      category,
+      description,
+      transactionDate,
+      farmId,
+    } = req.body;
+
+    const numAmount = parseFloat(amount);
+    if (isNaN(numAmount) || numAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        error: { message: 'Amount must be a positive number.' },
+      });
+    }
+
+    const cleanType = (transactionType || 'expense').toLowerCase();
+    if (cleanType !== 'income' && cleanType !== 'expense') {
+      return res.status(400).json({
+        success: false,
+        error: { message: "transactionType must be either 'income' or 'expense'." },
+      });
+    }
+
+    const updatePayload = {
+      amount: numAmount,
+      transaction_type: cleanType,
+      category: category ? category.trim() : (cleanType === 'income' ? 'Crop sale income' : 'Other expenses'),
+      description: description ? description.trim() : `${cleanType.toUpperCase()} entry`,
+      transaction_date: transactionDate || new Date().toISOString().slice(0, 10),
+    };
+
+    if (farmId !== undefined) {
+      updatePayload.farm_id = farmId || null;
+    }
+
+    const { data: updated, error } = await supabase
+      .from('farm_transactions')
+      .update(updatePayload)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) {
+      throw error;
+    }
+
+    res.json({
+      success: true,
+      message: 'Transaction updated successfully.',
+      data: updated,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * DELETE /api/finance/transactions/:id
+ * Deletes a farm transaction
+ */
+export async function deleteTransaction(req, res, next) {
+  try {
+    if (!isConfigured || !supabase) {
+      return res.status(503).json({
+        success: false,
+        error: { message: 'Database service is currently unconfigured.' },
+      });
+    }
+
+    const { id } = req.params;
+
+    const { error } = await supabase
+      .from('farm_transactions')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      throw error;
+    }
+
+    res.json({
+      success: true,
+      message: 'Transaction deleted successfully from ledger.',
+      id,
     });
   } catch (error) {
     next(error);

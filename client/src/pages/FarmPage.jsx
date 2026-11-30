@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { 
   Tractor, 
   MapPin, 
@@ -19,6 +20,7 @@ import { PageHeader } from '../components/common/PageHeader.jsx';
 import { useFarmer } from '../context/FarmerContext.jsx';
 
 export default function FarmPage() {
+  const { t } = useTranslation();
   const { farmer, loading, loadDemoProfile, updateProfile } = useFarmer();
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -62,11 +64,11 @@ export default function FarmPage() {
       {/* Page Header */}
       <PageHeader
         icon={Tractor}
-        title="Farm & Crop Management"
-        subtitle="Maintain your registered land parcels, soil attributes, water infrastructure, and seasonal crop cycles."
+        title={t('farm.title', 'Farm Profile & Land Records')}
+        subtitle={t('farm.subtitle', 'Keep your land parcel boundaries, soil types, irrigation sources, and active crop varieties up to date.')}
         badge={
           <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-kisan-amber-100 text-kisan-amber-800 border border-kisan-amber-200">
-            System B • Live Profile
+            {t('farm.badge', 'System B • Live Profile')}
           </span>
         }
       />
@@ -79,9 +81,9 @@ export default function FarmPage() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-black text-stone-900">{farmer?.full_name || 'Farmer Member'}</h2>
+              <h2 className="text-lg font-black text-stone-900">{farmer?.full_name || t('nav.farmerProfile', 'Farmer Member')}</h2>
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-stone-100 text-stone-600">
-                Aadhaar e-KYC Verified
+                {t('common.verified', 'Aadhaar e-KYC Verified')}
               </span>
             </div>
             <p className="text-xs text-stone-500 mt-0.5">
@@ -97,7 +99,7 @@ export default function FarmPage() {
             className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-stone-300 text-xs font-bold text-stone-700 hover:bg-stone-50 transition"
           >
             <Edit3 className="w-3.5 h-3.5" />
-            <span>{isEditing ? 'Cancel Edit' : 'Edit Farm Details'}</span>
+            <span>{isEditing ? t('common.cancel', 'Cancel') : t('common.edit', 'Edit Farm Details')}</span>
           </button>
           <button
             type="button"
@@ -107,7 +109,7 @@ export default function FarmPage() {
             title="Reload Demo Profile"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Reset Demo</span>
+            <span>{t('common.refresh', 'Reset Demo')}</span>
           </button>
         </div>
       </div>
@@ -116,7 +118,7 @@ export default function FarmPage() {
       {isEditing && (
         <form onSubmit={handleSave} className="bg-white rounded-3xl border border-kisan-green-300 p-6 shadow-sm space-y-4 animate-in fade-in duration-200">
           <div className="flex items-center justify-between border-b border-stone-100 pb-3">
-            <h3 className="font-bold text-stone-900 text-sm">Update Primary Farm Attributes</h3>
+            <h3 className="font-bold text-stone-900 text-sm">{t('farm.farmDetails', 'Update Primary Farm Attributes')}</h3>
             <button type="button" onClick={() => setIsEditing(false)} className="text-stone-400 hover:text-stone-600">
               <X className="w-4 h-4" />
             </button>
@@ -124,7 +126,7 @@ export default function FarmPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div>
-              <label className="block font-bold text-stone-700 mb-1">Farm Name</label>
+              <label className="block font-bold text-stone-700 mb-1">{t('farm.farmName', 'Farm Name')}</label>
               <input
                 type="text"
                 value={farmName}
@@ -133,7 +135,7 @@ export default function FarmPage() {
               />
             </div>
             <div>
-              <label className="block font-bold text-stone-700 mb-1">Land Location</label>
+              <label className="block font-bold text-stone-700 mb-1">{t('farm.location', 'Land Location')}</label>
               <input
                 type="text"
                 value={location}
@@ -142,7 +144,7 @@ export default function FarmPage() {
               />
             </div>
             <div>
-              <label className="block font-bold text-stone-700 mb-1">Total Acreage (Acres)</label>
+              <label className="block font-bold text-stone-700 mb-1">{t('farm.landSize', 'Total Acreage (Acres)')}</label>
               <input
                 type="number"
                 step="0.1"
@@ -152,7 +154,7 @@ export default function FarmPage() {
               />
             </div>
             <div>
-              <label className="block font-bold text-stone-700 mb-1">Irrigation System</label>
+              <label className="block font-bold text-stone-700 mb-1">{t('farm.irrigationType', 'Irrigation System')}</label>
               <input
                 type="text"
                 value={irrigationType}
@@ -169,7 +171,7 @@ export default function FarmPage() {
               onClick={() => setIsEditing(false)}
               className="px-4 py-2 rounded-xl border border-stone-300 text-xs font-bold text-stone-600"
             >
-              Cancel
+              {t('common.cancel', 'Cancel')}
             </button>
             <button
               type="submit"
@@ -177,7 +179,7 @@ export default function FarmPage() {
               className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-kisan-green-700 text-white font-bold text-xs hover:bg-kisan-green-800 transition"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{saving ? 'Saving...' : 'Save to Supabase'}</span>
+              <span>{saving ? t('common.saving', 'Saving...') : t('common.save', 'Save to Supabase')}</span>
             </button>
           </div>
         </form>
@@ -191,31 +193,31 @@ export default function FarmPage() {
           <div className="flex items-center justify-between border-b border-stone-100 pb-3">
             <div className="flex items-center gap-2">
               <MapPin className="w-4 h-4 text-kisan-green-700" />
-              <h3 className="font-bold text-stone-900 text-base">Registered Land Parcel</h3>
+              <h3 className="font-bold text-stone-900 text-base">{t('farm.farmDetails', 'Registered Land Parcel')}</h3>
             </div>
             <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-              1 Active Parcel
+              1 {t('common.verified', 'Active Parcel')}
             </span>
           </div>
 
           <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-stone-800">{farmer?.farm?.farm_name || 'Sannidhi Krishi Farm'}</span>
+              <span className="text-xs font-bold text-stone-800">{farmer?.farm?.farm_name || 'Main Farm'}</span>
               <span className="text-xs font-black text-kisan-green-800 bg-kisan-green-100 px-2 py-0.5 rounded">
-                {farmer?.farm?.land_size || 3.5} {farmer?.farm?.land_unit || 'acres'}
+                {farmer?.farm?.land_size || 3.5} {farmer?.farm?.land_unit || t('common.acres', 'acres')}
               </span>
             </div>
             <div className="text-xs text-stone-600 space-y-1">
-              <p>📍 <strong>Location:</strong> {farmer?.farm?.location || 'Hukkeri, Belagavi, Karnataka'}</p>
-              <p>💧 <strong>Irrigation:</strong> {farmer?.farm?.irrigation_type || 'Borewell & Sprinkler'}</p>
-              <p>📜 <strong>Ownership Type:</strong> Self-Owned Agricultural Cultivable Land</p>
+              <p>📍 <strong>{t('farm.location', 'Location')}:</strong> {farmer?.farm?.location || 'Belagavi, Karnataka'}</p>
+              <p>💧 <strong>{t('farm.irrigationType', 'Irrigation')}:</strong> {farmer?.farm?.irrigation_type || 'Borewell & Sprinkler'}</p>
+              <p>📜 <strong>{t('farm.soilHealth', 'Status')}:</strong> {t('schemes.eligibleMatch', 'Cultivable Agricultural Land')}</p>
             </div>
           </div>
 
           <div className="p-3.5 rounded-xl bg-kisan-green-50/60 border border-kisan-green-200 text-xs text-kisan-green-900 flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-kisan-green-700 shrink-0 mt-0.5" />
             <p>
-              Landholding size meets small & marginal farmer criteria (&lt; 5 acres), making you eligible for maximum 55% PMKSY irrigation subsidies.
+              {t('schemes.noticeDesc', 'Landholding size meets small & marginal farmer criteria (< 5 acres), qualifying for maximum PMKSY irrigation subsidies.')}
             </p>
           </div>
         </div>
@@ -225,10 +227,10 @@ export default function FarmPage() {
           <div className="flex items-center justify-between border-b border-stone-100 pb-3">
             <div className="flex items-center gap-2">
               <Sprout className="w-4 h-4 text-kisan-green-700" />
-              <h3 className="font-bold text-stone-900 text-base">Cultivated Crops</h3>
+              <h3 className="font-bold text-stone-900 text-base">{t('farm.activeCrops', 'Cultivated Crops')}</h3>
             </div>
             <span className="text-xs font-bold text-stone-600 bg-stone-100 px-2 py-0.5 rounded">
-              {crops.length} Notified Crops
+              {crops.length} {t('intelligence.crop', 'Notified Crops')}
             </span>
           </div>
 
@@ -256,7 +258,7 @@ export default function FarmPage() {
           <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 text-xs text-stone-500 flex items-start gap-2">
             <Calendar className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
             <p>
-              Crop sowing dates and area coverage are referenced when computing inputs in the voice financial ledger.
+              {t('intelligence.seasonalAdvisory', 'Crop sowing dates and area coverage are referenced when computing inputs in the voice financial ledger.')}
             </p>
           </div>
         </div>
@@ -267,7 +269,7 @@ export default function FarmPage() {
       <div className="p-4 rounded-2xl bg-stone-50 border border-stone-200/80 text-xs text-stone-600 flex items-start gap-2.5">
         <Droplet className="w-4 h-4 text-kisan-green-700 shrink-0 mt-0.5" />
         <p>
-          <strong>Single Shared Database Record:</strong> Changes saved to this farm parcel update Supabase in real-time and dynamically affect your eligibility in the Government Scheme Discovery catalog.
+          <strong>{t('common.systemA', 'Single Shared Database Record')}:</strong> {t('farm.profileSavedSuccess', 'Changes saved to this farm parcel update Supabase in real-time and dynamically affect your eligibility in the Government Scheme Discovery catalog.')}
         </p>
       </div>
     </div>
