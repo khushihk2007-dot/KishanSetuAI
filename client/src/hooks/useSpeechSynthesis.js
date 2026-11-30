@@ -118,5 +118,6 @@ export function useSpeechSynthesis() {
     activeMessageId,
     speak,
     stop,
+    stopSpeaking: stop,
   };
 }

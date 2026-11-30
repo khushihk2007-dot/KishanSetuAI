@@ -24,7 +24,7 @@ import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis.js';
 export function TelephoneAccessibilityModal({ isOpen, onClose }) {
   const { t, i18n } = useTranslation();
   const { farmer } = useFarmer();
-  const { speak, stopSpeaking, isSpeaking, isSupported: isTtsSupported } = useSpeechSynthesis();
+  const { speak, stop: stopSpeaking, isSpeaking, isSupported: isTtsSupported } = useSpeechSynthesis();
 
   const [callState, setCallState] = useState('IDLE'); // IDLE | CONNECTED | ENDED
   const [audioPrompt, setAudioPrompt] = useState('');
