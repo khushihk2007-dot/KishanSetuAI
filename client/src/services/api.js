@@ -174,14 +174,24 @@ export async function createApplicationDraft(data) {
         id: data.id || `app-${rand}`,
         reference_number: `KS-SIM-${dateStr}-${rand}`,
         application_status: data.initialStatus || 'Draft',
+        scheme_id: data.schemeId || data.scheme?.id,
+        government_schemes: data.scheme || data.government_schemes || {
+          scheme_name: data.applicationData?.schemeName || 'Agricultural Scheme Application',
+          category: data.scheme?.category || 'Central Scheme',
+          department: data.scheme?.department || 'Department of Agriculture & Farmers Welfare',
+        },
         application_data: data.applicationData || {},
         created_at: now.toISOString(),
+        updated_at: now.toISOString(),
       },
     };
   }
 
   if (result?.data) {
-    saveStoredApplication(result.data);
+    saveStoredApplication({
+      ...result.data,
+      government_schemes: result.data.government_schemes || data.scheme || data.government_schemes,
+    });
   }
   return result;
 }
@@ -207,6 +217,12 @@ export async function saveApplicationDraft(data) {
         id: data.id || `app-${rand}`,
         reference_number: `KS-SIM-DRAFT-${rand}`,
         application_status: data.status || 'Draft',
+        scheme_id: data.schemeId || data.scheme?.id,
+        government_schemes: data.scheme || data.government_schemes || {
+          scheme_name: data.applicationData?.schemeName || 'Agricultural Scheme Application',
+          category: data.scheme?.category || 'Central Scheme',
+          department: data.scheme?.department || 'Department of Agriculture & Farmers Welfare',
+        },
         application_data: data.applicationData || {},
         updated_at: new Date().toISOString(),
       },
@@ -214,7 +230,10 @@ export async function saveApplicationDraft(data) {
   }
 
   if (result?.data) {
-    saveStoredApplication(result.data);
+    saveStoredApplication({
+      ...result.data,
+      government_schemes: result.data.government_schemes || data.scheme || data.government_schemes,
+    });
   }
   return result;
 }
@@ -246,8 +265,15 @@ export async function submitDemoApplication(data) {
         id: data.id || `app-${rand}`,
         reference_number: fallbackRef,
         application_status: 'Demo Submitted',
+        scheme_id: data.schemeId || data.scheme?.id,
+        government_schemes: data.scheme || data.government_schemes || {
+          scheme_name: data.applicationData?.schemeName || 'Agricultural Scheme Application',
+          category: data.scheme?.category || 'Central Scheme',
+          department: data.scheme?.department || 'Department of Agriculture & Farmers Welfare',
+        },
         application_data: data.applicationData || {},
         created_at: now.toISOString(),
+        updated_at: now.toISOString(),
       },
     };
   }
@@ -255,6 +281,7 @@ export async function submitDemoApplication(data) {
   if (result?.data) {
     saveStoredApplication({
       ...result.data,
+      government_schemes: result.data.government_schemes || data.scheme || data.government_schemes,
       application_status: 'Demo Submitted',
     });
   }

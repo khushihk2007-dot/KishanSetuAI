@@ -375,27 +375,31 @@ export async function saveOrUpdateDraft(req, res, next) {
  */
 export async function submitDemoApplication(req, res, next) {
   try {
-    let { id, farmerId, schemeId, applicationData = {} } = req.body;
+    let { id, farmerId, schemeId, scheme, applicationData = {} } = req.body;
 
     if (!isConfigured || !supabase) {
       const now = new Date().toISOString();
       const refNumber = generateReferenceNumber();
+      const schemeTitle = scheme?.scheme_name || scheme?.en?.title || applicationData.schemeName || 'PMKSY — Per Drop More Crop';
+      const schemeCategory = scheme?.category || applicationData.category || 'Irrigation & Water';
+
       const submittedApp = {
         id: id || `app-${Date.now()}`,
         reference_number: refNumber,
-        scheme_id: schemeId || 'custom-scheme',
+        scheme_id: schemeId || scheme?.id || 'custom-scheme',
         farmer_id: farmerId || '00000000-0000-0000-0000-000000000001',
         application_status: 'Demo Submitted',
         status: 'Demo Submitted',
         application_data: {
           ...applicationData,
+          schemeName: schemeTitle,
           submittedAt: now,
           submissionMode: 'Voice-Guided Demo Workflow',
         },
         government_schemes: {
-          scheme_name: applicationData.schemeName || 'Soil Testing & Nutrient Advisory',
-          category: applicationData.category || 'Plant & Soil Health',
-          department: 'Department of Agriculture & Farmers Welfare',
+          scheme_name: schemeTitle,
+          category: schemeCategory,
+          department: scheme?.department || 'Department of Agriculture & Farmers Welfare',
         },
         farmers: {
           full_name: applicationData.farmerName || applicationData.applicantName || 'Ramesh Patil',
@@ -404,6 +408,7 @@ export async function submitDemoApplication(req, res, next) {
           district: applicationData.district || 'Belagavi',
         },
         created_at: now,
+        updated_at: now,
       };
 
       const existingIdx = MEMORY_APPLICATIONS.findIndex(a => a.id === id);

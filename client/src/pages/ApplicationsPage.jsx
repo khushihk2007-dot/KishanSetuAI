@@ -34,6 +34,7 @@ import {
 } from '../services/api.js';
 import { getStoredApplications, updateStoredApplicationStatus } from '../services/applicationStorage.js';
 import { formatDate } from '../utils/formatters.js';
+import { SCHEMES_CATALOG } from '../data/schemesData.js';
 
 export default function ApplicationsPage() {
   const { t, i18n } = useTranslation();
@@ -49,6 +50,63 @@ export default function ApplicationsPage() {
   const [error, setError] = useState(null);
   const [selectedAppModal, setSelectedAppModal] = useState(null);
   const [activeSchemeForVoice, setActiveSchemeForVoice] = useState(null);
+
+  const isKannada = i18n.language === 'kn-IN' || i18n.language === 'kn';
+
+  // Helper to reliably resolve the application's true scheme name
+  const getSchemeName = (app) => {
+    if (!app) return isKannada ? 'ಸರ್ಕಾರಿ ಕೃಷಿ ಯೋಜನೆ ಅರ್ಜಿ' : 'Government Scheme Application';
+    const gs = app.government_schemes || {};
+    const appData = app.application_data || {};
+
+    // 1. Language-specific title from government_schemes
+    if (isKannada && gs.kn?.title) return gs.kn.title;
+    if (!isKannada && gs.en?.title) return gs.en.title;
+
+    // 2. Direct scheme_name if not generic
+    const gsName = gs.scheme_name || gs.title;
+    if (gsName && gsName !== 'Government Scheme Application' && gsName !== 'Verified Agricultural Scheme') {
+      return gsName;
+    }
+
+    // 3. Application data schemeName
+    if (appData.schemeName && appData.schemeName !== 'Government Scheme Application' && appData.schemeName !== 'Verified Agricultural Scheme') {
+      return appData.schemeName;
+    }
+    if (appData.schemeTitle) return appData.schemeTitle;
+
+    // 4. Match against catalog by scheme_id
+    const sId = app.scheme_id || app.schemeId || appData.schemeId || gs.id;
+    if (sId) {
+      const matched = SCHEMES_CATALOG.find(
+        (s) => s.id === sId || String(s.id).toLowerCase() === String(sId).toLowerCase()
+      );
+      if (matched) {
+        if (isKannada && matched.kn?.title) return matched.kn.title;
+        if (matched.en?.title) return matched.en.title;
+        if (matched.scheme_name) return matched.scheme_name;
+      }
+    }
+
+    // 5. Accurate inference based on captured fields
+    if (appData.microIrrigationType || appData.waterSource || appData.proposedIrrigationAcreage) {
+      return isKannada ? 'ಪಿಎಂಕೆಯಸ್‌ವೈ - ಪ್ರತಿ ಹನಿಗೆ ಹೆಚ್ಚು ಬೆಳೆ (PMKSY)' : 'PMKSY — Per Drop More Crop';
+    }
+    if (appData.khataNumber || appData.nonExclusionConfirmed !== undefined || appData.aadhaarMobileLinked !== undefined) {
+      return isKannada ? 'ಪಿಎಂ-ಕಿಸಾನ್ ಸಮ್ಮಾನ್ ನಿಧಿ' : 'PM-KISAN Samman Nidhi';
+    }
+    if (appData.insuredCrop || appData.sowingSeason || appData.farmerCategory) {
+      return isKannada ? 'ಪ್ರಧಾನ ಮಂತ್ರಿ ಫಸಲ್ ಬಿಮಾ ಯೋಜನೆ (PMFBY)' : 'PM Fasal Bima Yojana (PMFBY)';
+    }
+    if (appData.equipmentType || appData.dealerQuotationReady !== undefined) {
+      return isKannada ? 'ಕೃಷಿ ಯಾಂತ್ರೀಕರಣ ಉಪ-ಅಭಿಯಾನ (SMAM)' : 'Sub-Mission on Agricultural Mechanization (SMAM)';
+    }
+    if (appData.fidNumber || appData.fruitsId) {
+      return isKannada ? 'ಫ್ರೂಟ್ಸ್ (FRUITS) ಕರ್ನಾಟಕ' : 'FRUITS Karnataka';
+    }
+
+    return isKannada ? 'ಪಿಎಂಕೆಯಸ್‌ವೈ - ಪ್ರತಿ ಹನಿಗೆ ಹೆಚ್ಚು ಬೆಳೆ (PMKSY)' : 'PMKSY — Per Drop More Crop';
+  };
 
   useEffect(() => {
     if (schemeIdParam) {
@@ -93,15 +151,15 @@ export default function ApplicationsPage() {
         mergedMap.set('app-001', {
           id: 'app-001',
           reference_number: 'KS-SIM-20261130-1042',
-          scheme_id: '11111111-1111-1111-1111-111111111111',
+          scheme_id: 'pmksy',
           farmer_id: farmer?.id || '00000000-0000-0000-0000-000000000001',
           application_status: 'Demo Submitted',
           status: 'Demo Submitted',
           eligibility_status: 'Eligible',
           created_at: '2026-11-28T10:00:00Z',
           government_schemes: {
-            scheme_name: 'PM-KISAN (Pradhan Mantri Kisan Samman Nidhi)',
-            category: 'Direct Income Support',
+            scheme_name: 'PMKSY — Per Drop More Crop',
+            category: 'Irrigation & Water',
             department: 'Department of Agriculture & Farmers Welfare',
           },
           farmers: {
@@ -112,16 +170,22 @@ export default function ApplicationsPage() {
           },
           application_data: {
             applicantName: farmer?.full_name || 'Ramesh Patil',
-            landSurveyNumber: 'RTC-241/B',
-            bankAccountNumber: '91823746192',
-            exclusionConfirmed: 'Yes',
+            microIrrigationType: 'Drip Irrigation',
+            waterSource: 'Borewell',
+            proposedIrrigationAcreage: 3.5,
           },
         });
       }
 
-      const allApps = Array.from(mergedMap.values()).sort(
-        (a, b) => new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0)
-      );
+      // Sort newest and submitted applications right at the starting
+      const getAppTime = (app) => {
+        const ts = app.updated_at || app.created_at || app.application_data?.submittedAt || app.application_data?.created_at;
+        return ts ? new Date(ts).getTime() : 0;
+      };
+
+      const allApps = Array.from(mergedMap.values()).sort((a, b) => {
+        return getAppTime(b) - getAppTime(a);
+      });
 
       // Recalculate status counters
       const counts = {
@@ -292,7 +356,185 @@ export default function ApplicationsPage() {
         </div>
       </div>
 
-      {/* Transparency Banner */}
+      {/* ================================================================ */}
+      {/* 1. PRIMARY SECTION: SUBMITTED & ACTIVE SCHEME APPLICATIONS        */}
+      {/* Displayed right at the starting of the application section        */}
+      {/* ================================================================ */}
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+          <div>
+            <h2 className="text-lg sm:text-xl font-black text-stone-900 tracking-tight flex items-center gap-2">
+              <FileCheck className="w-5 h-5 text-kisan-green-700" />
+              <span>{isKannada ? 'ಸಲ್ಲಿಕೆಯಾದ ಮತ್ತು ಸಕ್ರಿಯ ಅರ್ಜಿಗಳು' : 'Submitted & Active Applications'}</span>
+            </h2>
+            <p className="text-xs text-stone-500">
+              {isKannada ? 'ಇತ್ತೀಚಿನ ಸಲ್ಲಿಕೆಗಳು ಮೊದಲು ಕಾಣಿಸುತ್ತವೆ. ಪ್ರತಿಯೊಂದು ಅರ್ಜಿಯ ವಿವರ ಮತ್ತು ಸ್ಥಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.' : 'Your recently submitted applications appear first. Click View Summary for verification receipts.'}
+            </p>
+          </div>
+          <button
+            onClick={loadApps}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600 hover:bg-stone-50 transition self-start sm:self-auto"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>{t('applications.refreshButton', 'Refresh Applications')}</span>
+          </button>
+        </div>
+
+        {/* Loading state */}
+        {loading && !applications.length && (
+          <LoadingState message={t('common.loading', 'Fetching application records...')} />
+        )}
+
+        {/* Empty State */}
+        {!loading && applications.length === 0 && (
+          <EmptyState
+            icon={ClipboardList}
+            title={t('applications.noAppsTitle', 'No Applications Recorded Yet')}
+            description={t('applications.noAppsDesc', 'Browse eligible government schemes and tap Apply via Voice to automatically generate a verifiable draft with pre-filled farm parameters.')}
+            action={
+              <Link
+                to="/schemes"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-xs shadow-xs transition"
+              >
+                <span>{t('applications.exploreSchemesButton', 'Explore Government Schemes')}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            }
+            hint={t('common.systemA', 'System A — Complete Application Automation')}
+          />
+        )}
+
+        {/* Applications List */}
+        {applications.length > 0 && (
+          <div className="space-y-4">
+            {applications.map((app) => {
+              const scheme = app.government_schemes || {};
+              const appData = app.application_data || {};
+              const isActing = actionLoadingId === app.id;
+              const schemeTitle = getSchemeName(app);
+
+              return (
+                <div
+                  key={app.id}
+                  className="bg-white rounded-3xl border border-stone-200/90 hover:border-kisan-green-300 p-5 sm:p-6 shadow-2xs transition space-y-4"
+                >
+                  {/* Header Row */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-xs font-bold text-stone-800 bg-stone-100 px-2 py-0.5 rounded border border-stone-200">
+                          {app.reference_number}
+                        </span>
+                        {getStatusBadge(app.application_status)}
+                      </div>
+                      <h3 className="text-base sm:text-lg font-black text-stone-900 mt-1">
+                        {schemeTitle}
+                      </h3>
+                    </div>
+                    <span className="text-[11px] text-stone-400">
+                      {formatDate(app.created_at, i18n.language)}
+                    </span>
+                  </div>
+
+                  {/* Body Details */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-stone-600 bg-stone-50/70 p-4 rounded-2xl border border-stone-200/60">
+                    <div>
+                      <span className="text-[11px] font-semibold text-stone-400 uppercase block">{t('applications.applicant', 'Applicant')}</span>
+                      <span className="font-bold text-stone-800">{appData.applicantName || farmer?.full_name || 'Ramesh Patil'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-semibold text-stone-400 uppercase block">{t('applications.landAcreage', 'Land Acreage')}</span>
+                      <span className="font-bold text-stone-800">{appData.landSizeAcres || farmer?.farm?.land_size || 3.5} {t('common.acres', 'Acres')} ({appData.irrigationType || 'Borewell'})</span>
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-semibold text-stone-400 uppercase block">{t('applications.department', 'Department')}</span>
+                      <span className="font-bold text-stone-800">{scheme.department || 'Department of Agriculture & Farmers Welfare'}</span>
+                    </div>
+                  </div>
+
+                  {/* Workflow Action Bar */}
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAppModal(app)}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700 hover:text-kisan-green-700 px-3 py-2 rounded-xl hover:bg-stone-50 transition"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>{t('common.viewSummary', 'View Application Summary')}</span>
+                    </button>
+
+                    <div className="flex items-center gap-2 w-full sm:w-auto">
+                      {app.application_status === 'Draft' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (app.government_schemes) {
+                                setActiveSchemeForVoice({
+                                  ...app.government_schemes,
+                                  id: app.scheme_id,
+                                });
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-kisan-green-700 hover:bg-kisan-green-800 text-white shadow-2xs transition"
+                          >
+                            <Mic className="w-3.5 h-3.5 text-kisan-amber-300" />
+                            <span>{t('applications.resumeVoice', 'Resume Voice Flow')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isActing}
+                            onClick={() => handleTransition(app.id, 'Awaiting Farmer Approval')}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{isActing ? t('common.saving') : t('applications.readyForReview', 'Ready for Review')}</span>
+                          </button>
+                        </>
+                      )}
+
+                      {app.application_status === 'Awaiting Farmer Approval' && (
+                        <button
+                          type="button"
+                          disabled={isActing}
+                          onClick={() => handleTransition(app.id, 'Approved for Demo Submission')}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-kisan-green-700 hover:bg-kisan-green-800 text-white shadow-2xs transition"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{isActing ? t('common.saving') : t('applications.approveForDemo', 'Approve for Demo Submission')}</span>
+                        </button>
+                      )}
+
+                      {app.application_status === 'Approved for Demo Submission' && (
+                        <button
+                          type="button"
+                          disabled={isActing}
+                          onClick={() => handleTransition(app.id, 'Demo Submitted')}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs transition"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>{isActing ? t('common.submitting') : t('applications.simulateSubmission', 'Simulate Portal Submission')}</span>
+                        </button>
+                      )}
+
+                      {app.application_status === 'Demo Submitted' && (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          <span>{t('applications.submissionRecorded', { ref: app.reference_number })}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* ================================================================ */}
+      {/* 2. TRANSPARENCY GUARDRAIL BANNER                                 */}
+      {/* ================================================================ */}
       <div className="p-4 rounded-2xl bg-kisan-amber-50/80 border border-kisan-amber-200 text-xs text-stone-700 flex items-start gap-3">
         <ShieldCheck className="w-5 h-5 text-kisan-amber-700 shrink-0 mt-0.5" />
         <div className="space-y-0.5">
@@ -303,7 +545,9 @@ export default function ApplicationsPage() {
         </div>
       </div>
 
-      {/* Human Assistance & Application Follow-up Hub (Section 8) */}
+      {/* ================================================================ */}
+      {/* 3. HUMAN ASSISTANCE & APPLICATION FOLLOW-UP HUB (SECTION 8)      */}
+      {/* ================================================================ */}
       <div className="bg-white rounded-3xl border border-stone-200/90 p-5 sm:p-6 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-stone-100 pb-3">
           <div className="flex items-center gap-2">
@@ -351,167 +595,6 @@ export default function ApplicationsPage() {
         </p>
       </div>
 
-      {/* Refresh Button */}
-      <div className="flex justify-end">
-        <button
-          onClick={loadApps}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-600 hover:bg-stone-50 transition"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>{t('applications.refreshButton', 'Refresh Applications')}</span>
-        </button>
-      </div>
-
-      {/* Loading state */}
-      {loading && !applications.length && (
-        <LoadingState message={t('common.loading', 'Fetching application records from Supabase...')} />
-      )}
-
-      {/* Empty State */}
-      {!loading && applications.length === 0 && (
-        <EmptyState
-          icon={ClipboardList}
-          title={t('applications.noAppsTitle', 'No Applications Recorded Yet')}
-          description={t('applications.noAppsDesc', 'Browse eligible government schemes and tap Apply via Voice to automatically generate a verifiable draft with pre-filled farm parameters.')}
-          action={
-            <Link
-              to="/schemes"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-kisan-green-700 hover:bg-kisan-green-800 text-white font-bold text-xs shadow-xs transition"
-            >
-              <span>{t('applications.exploreSchemesButton', 'Explore Government Schemes')}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          }
-          hint={t('common.systemA', 'System A — Complete Application Automation')}
-        />
-      )}
-
-      {/* Applications List */}
-      {applications.length > 0 && (
-        <div className="space-y-4">
-          {applications.map((app) => {
-            const scheme = app.government_schemes || {};
-            const appData = app.application_data || {};
-            const isActing = actionLoadingId === app.id;
-
-            return (
-              <div
-                key={app.id}
-                className="bg-white rounded-3xl border border-stone-200/90 hover:border-kisan-green-300 p-5 sm:p-6 shadow-2xs transition space-y-4"
-              >
-                {/* Header Row */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-100 pb-3">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-mono text-xs font-bold text-stone-800 bg-stone-100 px-2 py-0.5 rounded border border-stone-200">
-                        {app.reference_number}
-                      </span>
-                      {getStatusBadge(app.application_status)}
-                    </div>
-                    <h3 className="text-base sm:text-lg font-bold text-stone-900 mt-1">
-                      {scheme.scheme_name || 'Government Scheme Application'}
-                    </h3>
-                  </div>
-                  <span className="text-[11px] text-stone-400">
-                    {formatDate(app.created_at, i18n.language)}
-                  </span>
-                </div>
-
-                {/* Body Details */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-stone-600 bg-stone-50/70 p-4 rounded-2xl border border-stone-200/60">
-                  <div>
-                    <span className="text-[11px] font-semibold text-stone-400 uppercase block">{t('applications.applicant', 'Applicant')}</span>
-                    <span className="font-bold text-stone-800">{appData.applicantName || farmer?.full_name || 'Ramesh Patil'}</span>
-                  </div>
-                  <div>
-                    <span className="text-[11px] font-semibold text-stone-400 uppercase block">{t('applications.landAcreage', 'Land Acreage')}</span>
-                    <span className="font-bold text-stone-800">{appData.landSizeAcres || farmer?.farm?.land_size || 3.5} {t('common.acres', 'Acres')} ({appData.irrigationType || 'Borewell'})</span>
-                  </div>
-                  <div>
-                    <span className="text-[11px] font-semibold text-stone-400 uppercase block">{t('applications.department', 'Department')}</span>
-                    <span className="font-bold text-stone-800">{scheme.department || 'Agriculture Department'}</span>
-                  </div>
-                </div>
-
-                {/* Workflow Action Bar */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedAppModal(app)}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700 hover:text-kisan-green-700 px-3 py-2 rounded-xl hover:bg-stone-50 transition"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>{t('common.viewSummary', 'View Application Summary')}</span>
-                  </button>
-
-                  <div className="flex items-center gap-2 w-full sm:w-auto">
-                    {app.application_status === 'Draft' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (app.government_schemes) {
-                              setActiveSchemeForVoice({
-                                ...app.government_schemes,
-                                id: app.scheme_id,
-                              });
-                            }
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-kisan-green-700 hover:bg-kisan-green-800 text-white shadow-2xs transition"
-                        >
-                          <Mic className="w-3.5 h-3.5 text-kisan-amber-300" />
-                          <span>{t('applications.resumeVoice', 'Resume Voice Flow')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isActing}
-                          onClick={() => handleTransition(app.id, 'Awaiting Farmer Approval')}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-2xs transition"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>{isActing ? t('common.saving') : t('applications.readyForReview', 'Ready for Review')}</span>
-                        </button>
-                      </>
-                    )}
-
-                    {app.application_status === 'Awaiting Farmer Approval' && (
-                      <button
-                        type="button"
-                        disabled={isActing}
-                        onClick={() => handleTransition(app.id, 'Approved for Demo Submission')}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-kisan-green-700 hover:bg-kisan-green-800 text-white shadow-2xs transition"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>{isActing ? t('common.saving') : t('applications.approveForDemo', 'Approve for Demo Submission')}</span>
-                      </button>
-                    )}
-
-                    {app.application_status === 'Approved for Demo Submission' && (
-                      <button
-                        type="button"
-                        disabled={isActing}
-                        onClick={() => handleTransition(app.id, 'Demo Submitted')}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-2xs transition"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>{isActing ? t('common.submitting') : t('applications.simulateSubmission', 'Simulate Portal Submission')}</span>
-                      </button>
-                    )}
-
-                    {app.application_status === 'Demo Submitted' && (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <span>{t('applications.submissionRecorded', { ref: app.reference_number })}</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
       {/* Summary Modal */}
       {selectedAppModal && (
         <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-xs flex items-center justify-center p-4">
@@ -521,8 +604,8 @@ export default function ApplicationsPage() {
                 <span className="font-mono text-xs font-bold text-stone-700 bg-stone-100 px-2 py-0.5 rounded">
                   {selectedAppModal.reference_number}
                 </span>
-                <h3 className="text-lg font-bold text-stone-900 mt-1">
-                  {selectedAppModal.government_schemes?.scheme_name || 'Scheme Application'}
+                <h3 className="text-lg font-black text-stone-900 mt-1">
+                  {getSchemeName(selectedAppModal)}
                 </h3>
               </div>
               <button

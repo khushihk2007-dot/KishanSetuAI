@@ -340,13 +340,28 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
     setIsProcessing(true);
     let finalResult = null;
 
+    const resolvedSchemeTitle = scheme?.scheme_name || scheme?.en?.title || scheme?.kn?.title || scheme?.title || 'PMKSY — Per Drop More Crop';
+    const resolvedCategory = scheme?.category || 'Irrigation & Water';
+    const resolvedDept = scheme?.department || 'Department of Agriculture & Farmers Welfare';
+
     try {
       const res = await submitDemoApplication({
         id: applicationId,
         farmerId: farmer?.id,
         schemeId: scheme?.id,
+        scheme: {
+          id: scheme?.id,
+          scheme_name: resolvedSchemeTitle,
+          title: resolvedSchemeTitle,
+          category: resolvedCategory,
+          department: resolvedDept,
+          en: scheme?.en,
+          kn: scheme?.kn,
+        },
         applicationData: {
           ...applicationData,
+          schemeId: scheme?.id,
+          schemeName: resolvedSchemeTitle,
           farmerDeclarationSigned: true,
           approvedByFarmerAt: new Date().toISOString(),
           eligibilityEvaluation,
@@ -376,11 +391,16 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
         data: {
           id: applicationId || `app-${rand}`,
           reference_number: fallbackRef,
+          scheme_id: scheme?.id,
           application_status: 'Demo Submitted',
           government_schemes: {
-            scheme_name: scheme?.scheme_name || scheme?.en?.title || 'Verified Agricultural Scheme',
-            category: scheme?.category || 'Central Scheme',
-            department: scheme?.department || 'Department of Agriculture & Farmers Welfare',
+            id: scheme?.id,
+            scheme_name: resolvedSchemeTitle,
+            title: resolvedSchemeTitle,
+            category: resolvedCategory,
+            department: resolvedDept,
+            en: scheme?.en,
+            kn: scheme?.kn,
           },
           farmers: {
             full_name: farmer?.full_name || applicationData?.applicantName || 'Ramesh Patil',
@@ -390,11 +410,14 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
           },
           application_data: {
             ...applicationData,
+            schemeId: scheme?.id,
+            schemeName: resolvedSchemeTitle,
             farmerDeclarationSigned: true,
             approvedByFarmerAt: new Date().toISOString(),
             eligibilityEvaluation,
           },
           created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
         },
       };
     }
