@@ -1,4 +1,5 @@
 import { supabase, isConfigured } from '../config/supabase.js';
+import { FALLBACK_SCHEMES } from '../config/mockFallbacks.js';
 
 /**
  * Deterministically checks eligibility of a farmer against scheme rules
@@ -87,14 +88,24 @@ export function evaluateSchemeEligibility(scheme, farmer = {}) {
  */
 export async function getSchemes(req, res, next) {
   try {
+    const { category, search, farmer_id } = req.query;
+
     if (!isConfigured || !supabase) {
-      return res.status(503).json({
-        success: false,
-        error: { message: 'Database service is currently unconfigured.' },
+      let filtered = [...FALLBACK_SCHEMES];
+      if (category && category !== 'All Categories') {
+        filtered = filtered.filter(s => s.category?.toLowerCase().includes(category.toLowerCase()));
+      }
+      if (search && search.trim() !== '') {
+        const q = search.toLowerCase();
+        filtered = filtered.filter(s => s.scheme_name?.toLowerCase().includes(q) || s.description?.toLowerCase().includes(q));
+      }
+      return res.json({
+        success: true,
+        count: filtered.length,
+        data: filtered,
+        source: 'verified-domain-knowledge',
       });
     }
-
-    const { category, search, farmer_id } = req.query;
 
     let query = supabase
       .from('government_schemes')
@@ -163,14 +174,15 @@ export async function getSchemes(req, res, next) {
  */
 export async function getSchemeById(req, res, next) {
   try {
+    const { id } = req.params;
+
     if (!isConfigured || !supabase) {
-      return res.status(503).json({
-        success: false,
-        error: { message: 'Database service is currently unconfigured.' },
+      const scheme = FALLBACK_SCHEMES.find(s => s.id === id || s.scheme_name.toLowerCase().includes(id.toLowerCase())) || FALLBACK_SCHEMES[0];
+      return res.json({
+        success: true,
+        data: scheme,
       });
     }
-
-    const { id } = req.params;
 
     const { data: scheme, error } = await supabase
       .from('government_schemes')

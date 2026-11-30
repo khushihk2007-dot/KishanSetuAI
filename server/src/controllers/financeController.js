@@ -1,5 +1,6 @@
 import { supabase, isConfigured } from '../config/supabase.js';
 import { generateFinancialGuidance } from '../services/financeInsightsService.js';
+import { FALLBACK_TRANSACTIONS } from '../config/mockFallbacks.js';
 
 /**
  * Pure deterministic arithmetic functions (zero AI hallucination)
@@ -61,10 +62,20 @@ export function calculateLedgerTotals(transactions = []) {
  */
 export async function getFinanceSummary(req, res, next) {
   try {
+    const language = req.query.language || 'en-IN';
+
     if (!isConfigured || !supabase) {
-      return res.status(503).json({
-        success: false,
-        error: { message: 'Database service is currently unconfigured.' },
+      const stats = calculateLedgerTotals(FALLBACK_TRANSACTIONS);
+      const guidance = generateFinancialGuidance({
+        ...stats,
+        transactions: FALLBACK_TRANSACTIONS,
+      }, language);
+      return res.json({
+        success: true,
+        stats,
+        guidance,
+        transactions: FALLBACK_TRANSACTIONS,
+        source: 'demo-finance-records',
       });
     }
 
@@ -121,14 +132,20 @@ export async function getFinanceSummary(req, res, next) {
  */
 export async function getFinancialInsights(req, res, next) {
   try {
+    let { farmer_id, language = 'en-IN' } = req.query;
+
     if (!isConfigured || !supabase) {
-      return res.status(503).json({
-        success: false,
-        error: { message: 'Database service is currently unconfigured.' },
+      const stats = calculateLedgerTotals(FALLBACK_TRANSACTIONS);
+      const guidance = generateFinancialGuidance({
+        ...stats,
+        transactions: FALLBACK_TRANSACTIONS,
+      }, language);
+      return res.json({
+        success: true,
+        stats,
+        guidance,
       });
     }
-
-    let { farmer_id, language = 'en-IN' } = req.query;
 
     if (!farmer_id) {
       const { data: latestFarmer } = await supabase

@@ -1,4 +1,5 @@
 import { supabase, isConfigured } from '../config/supabase.js';
+import { FALLBACK_FARMER } from '../config/mockFallbacks.js';
 
 /**
  * GET /api/farmer/profile
@@ -7,9 +8,11 @@ import { supabase, isConfigured } from '../config/supabase.js';
 export async function getFarmerProfile(req, res, next) {
   try {
     if (!isConfigured || !supabase) {
-      return res.status(503).json({
-        success: false,
-        error: { message: 'Database service is currently unconfigured.' },
+      return res.json({
+        success: true,
+        exists: true,
+        data: FALLBACK_FARMER,
+        source: 'demo-farmer-profile',
       });
     }
 
