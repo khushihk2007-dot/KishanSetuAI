@@ -34,6 +34,7 @@ import {
   saveApplicationDraft, 
   submitDemoApplication 
 } from '../../services/api.js';
+import { saveStoredApplication } from '../../services/applicationStorage.js';
 
 export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
   const navigate = useNavigate();
@@ -349,6 +350,7 @@ export function VoiceSchemeApplicationFlow({ scheme, onCancel, onSuccess }) {
       },
     };
 
+    saveStoredApplication(fallbackResult.data);
     setSubmissionResult(fallbackResult);
     setStage('submitted');
     if (onSuccess) onSuccess(fallbackResult.data);

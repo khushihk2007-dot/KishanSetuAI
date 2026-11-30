@@ -31,7 +31,7 @@ import {
 import { PageHeader } from '../components/common/PageHeader.jsx';
 import { EmptyState } from '../components/common/EmptyState.jsx';
 import { LoadingState } from '../components/common/LoadingState.jsx';
-import { fetchSchemes, createApplicationDraft } from '../services/api.js';
+import { fetchSchemes, createApplicationDraft, submitDemoApplication } from '../services/api.js';
 import { useFarmer } from '../context/FarmerContext.jsx';
 import { VoiceSchemeApplicationFlow } from '../components/schemes/VoiceSchemeApplicationFlow.jsx';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis.js';
@@ -190,21 +190,34 @@ export default function SchemesPage() {
       const rand = Math.floor(1000 + Math.random() * 9000);
       const generatedRef = `KS-SIM-${dateStr}-${rand}`;
 
-      // Save application draft to backend or return simulated record
+      // Save application submission to storage and backend
+      const schemeTitle = isKannada ? (applyModalScheme.kn?.title || applyModalScheme.en?.title) : applyModalScheme.en?.title;
       const payload = {
         scheme_id: applyModalScheme.id,
         farmer_id: farmer?.id || '00000000-0000-0000-0000-000000000001',
-        status: 'draft',
+        application_status: 'Demo Submitted',
+        status: 'Demo Submitted',
         reference_number: generatedRef,
+        government_schemes: {
+          scheme_name: schemeTitle,
+          category: applyModalScheme.category || 'Central Scheme',
+          department: 'Department of Agriculture & Farmers Welfare',
+        },
+        farmers: {
+          full_name: prefilledForm.farmerName,
+          phone: prefilledForm.phone,
+          state: prefilledForm.state,
+          district: prefilledForm.district,
+        },
         application_data: {
           ...prefilledForm,
-          schemeName: isKannada ? applyModalScheme.kn?.title : applyModalScheme.en?.title,
-          submittedAt: new Date().toISOString(),
+          schemeName: schemeTitle,
+          submittedAt: now.toISOString(),
           submissionMode: 'Prefilled Fast Application',
         },
       };
 
-      await createApplicationDraft(payload).catch((err) => {
+      await submitDemoApplication(payload).catch((err) => {
         console.warn('Backend draft storage fallback active:', err.message);
       });
 

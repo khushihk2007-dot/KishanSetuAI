@@ -32,6 +32,7 @@ import {
   updateApplicationStatus,
   fetchSchemeById 
 } from '../services/api.js';
+import { getStoredApplications, updateStoredApplicationStatus } from '../services/applicationStorage.js';
 import { formatDate } from '../utils/formatters.js';
 
 export default function ApplicationsPage() {
@@ -61,25 +62,41 @@ export default function ApplicationsPage() {
     }
   }, [schemeIdParam]);
 
-  // Load applications
+  // Load applications (merges live server applications and session submissions)
   const loadApps = async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetchApplications(farmer?.id);
-      if (response?.success) {
-        setApplications(response.data || []);
-        if (response.counts) setCounts(response.counts);
-      }
-    } catch (err) {
-      console.warn('Backend applications query unconfigured, providing sample applications:', err.message);
-      const demoApps = [
-        {
+      const response = await fetchApplications(farmer?.id).catch(() => null);
+      const apiApps = (response?.success && Array.isArray(response.data)) ? response.data : [];
+      const localApps = getStoredApplications();
+
+      // Merge local and api apps, prioritizing local (most recent)
+      const mergedMap = new Map();
+
+      // First add local applications (newest session submissions)
+      localApps.forEach((app) => {
+        const key = app.reference_number || app.id;
+        if (key) mergedMap.set(key, app);
+      });
+
+      // Then add API applications if not already present
+      apiApps.forEach((app) => {
+        const key = app.reference_number || app.id;
+        if (key && !mergedMap.has(key)) {
+          mergedMap.set(key, app);
+        }
+      });
+
+      // Fallback default demo app if completely empty
+      if (mergedMap.size === 0) {
+        mergedMap.set('app-001', {
           id: 'app-001',
           reference_number: 'KS-SIM-20261130-1042',
           scheme_id: '11111111-1111-1111-1111-111111111111',
-          farmer_id: '00000000-0000-0000-0000-000000000001',
-          status: 'draft',
+          farmer_id: farmer?.id || '00000000-0000-0000-0000-000000000001',
+          application_status: 'Demo Submitted',
+          status: 'Demo Submitted',
           eligibility_status: 'Eligible',
           created_at: '2026-11-28T10:00:00Z',
           government_schemes: {
@@ -88,26 +105,45 @@ export default function ApplicationsPage() {
             department: 'Department of Agriculture & Farmers Welfare',
           },
           farmers: {
-            full_name: 'Ramesh Patil',
-            phone: '9876543210',
-            state: 'Karnataka',
-            district: 'Belagavi',
+            full_name: farmer?.full_name || 'Ramesh Patil',
+            phone: farmer?.phone || '9876543210',
+            state: farmer?.state || 'Karnataka',
+            district: farmer?.district || 'Belagavi',
           },
           application_data: {
+            applicantName: farmer?.full_name || 'Ramesh Patil',
             landSurveyNumber: 'RTC-241/B',
             bankAccountNumber: '91823746192',
             exclusionConfirmed: 'Yes',
           },
-        },
-      ];
-      setApplications(demoApps);
-      setCounts({
-        drafts: 1,
+        });
+      }
+
+      const allApps = Array.from(mergedMap.values()).sort(
+        (a, b) => new Date(b.created_at || b.updated_at || 0) - new Date(a.created_at || a.updated_at || 0)
+      );
+
+      // Recalculate status counters
+      const counts = {
+        drafts: 0,
         awaitingApproval: 0,
         demoSubmitted: 0,
         approved: 0,
-        total: 1,
+        total: allApps.length,
+      };
+
+      allApps.forEach((app) => {
+        const s = (app.application_status || app.status || '').toLowerCase();
+        if (s.includes('submitted')) counts.demoSubmitted += 1;
+        else if (s.includes('awaiting')) counts.awaitingApproval += 1;
+        else if (s.includes('approved')) counts.approved += 1;
+        else counts.drafts += 1;
       });
+
+      setApplications(allApps);
+      setCounts(counts);
+    } catch (err) {
+      console.warn('Applications load error:', err.message);
     } finally {
       setLoading(false);
     }
@@ -121,10 +157,12 @@ export default function ApplicationsPage() {
   const handleTransition = async (appId, newStatus) => {
     setActionLoadingId(appId);
     try {
-      await updateApplicationStatus(appId, newStatus);
+      updateStoredApplicationStatus(appId, newStatus);
+      await updateApplicationStatus(appId, newStatus).catch(() => null);
       await loadApps();
     } catch (err) {
-      alert(`Status update failed: ${err.message}`);
+      console.warn('Status transition notice:', err.message);
+      await loadApps();
     } finally {
       setActionLoadingId(null);
     }

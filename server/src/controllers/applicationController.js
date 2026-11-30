@@ -11,6 +11,39 @@ function generateReferenceNumber() {
   return `KS-SIM-${dateStr}-${rand}`;
 }
 
+let MEMORY_APPLICATIONS = [
+  {
+    id: 'app-001',
+    reference_number: 'KS-SIM-20261130-1042',
+    scheme_id: '11111111-1111-1111-1111-111111111111',
+    farmer_id: '00000000-0000-0000-0000-000000000001',
+    application_status: 'Demo Submitted',
+    status: 'Demo Submitted',
+    eligibility_status: 'Eligible',
+    created_at: '2026-11-28T10:00:00Z',
+    government_schemes: {
+      scheme_name: 'PM-KISAN (Pradhan Mantri Kisan Samman Nidhi)',
+      category: 'Direct Income Support',
+      department: 'Department of Agriculture & Farmers Welfare',
+    },
+    farmers: {
+      full_name: 'Ramesh Patil',
+      phone: '9876543210',
+      state: 'Karnataka',
+      district: 'Belagavi',
+    },
+    application_data: {
+      applicantName: 'Ramesh Patil',
+      phone: '9876543210',
+      district: 'Belagavi',
+      state: 'Karnataka',
+      landSurveyNumber: 'RTC-241/B',
+      bankAccountNumber: '91823746192',
+      exclusionConfirmed: 'Yes',
+    },
+  },
+];
+
 /**
  * GET /api/applications
  * Returns applications for the given farmer or all recent applications
@@ -18,44 +51,27 @@ function generateReferenceNumber() {
 export async function getApplications(req, res, next) {
   try {
     if (!isConfigured || !supabase) {
-      const demoApps = [
-        {
-          id: 'app-001',
-          reference_number: 'KS-SIM-20261130-1042',
-          scheme_id: '11111111-1111-1111-1111-111111111111',
-          farmer_id: '00000000-0000-0000-0000-000000000001',
-          status: 'draft',
-          eligibility_status: 'Eligible',
-          created_at: '2026-11-28T10:00:00Z',
-          government_schemes: {
-            scheme_name: 'PM-KISAN (Pradhan Mantri Kisan Samman Nidhi)',
-            category: 'Direct Income Support',
-            department: 'Department of Agriculture & Farmers Welfare',
-          },
-          farmers: {
-            full_name: 'Ramesh Patil',
-            phone: '9876543210',
-            state: 'Karnataka',
-            district: 'Belagavi',
-          },
-          application_data: {
-            landSurveyNumber: 'RTC-241/B',
-            bankAccountNumber: '91823746192',
-            exclusionConfirmed: 'Yes',
-          },
-        },
-      ];
+      const counts = {
+        drafts: 0,
+        awaitingApproval: 0,
+        demoSubmitted: 0,
+        approved: 0,
+        total: MEMORY_APPLICATIONS.length,
+      };
+
+      MEMORY_APPLICATIONS.forEach((app) => {
+        const s = (app.application_status || app.status || '').toLowerCase();
+        if (s.includes('submitted')) counts.demoSubmitted += 1;
+        else if (s.includes('awaiting')) counts.awaitingApproval += 1;
+        else if (s.includes('approved')) counts.approved += 1;
+        else counts.drafts += 1;
+      });
+
       return res.json({
         success: true,
-        count: demoApps.length,
-        counts: {
-          drafts: 1,
-          awaitingApproval: 0,
-          demoSubmitted: 0,
-          approved: 0,
-          total: 1,
-        },
-        data: demoApps,
+        count: MEMORY_APPLICATIONS.length,
+        counts,
+        data: MEMORY_APPLICATIONS,
       });
     }
 
@@ -113,14 +129,31 @@ export async function createApplicationDraft(req, res, next) {
 
     if (!isConfigured || !supabase) {
       const refNumber = generateReferenceNumber();
+      const newApp = {
+        id: `app-${Date.now()}`,
+        reference_number: refNumber,
+        scheme_id: schemeId || 'custom-scheme',
+        farmer_id: farmerId || '00000000-0000-0000-0000-000000000001',
+        application_status: initialStatus,
+        status: initialStatus,
+        application_data: applicationData,
+        government_schemes: {
+          scheme_name: applicationData.schemeName || 'Agricultural Scheme',
+          category: applicationData.category || 'Direct Benefit',
+          department: 'Department of Agriculture & Farmers Welfare',
+        },
+        farmers: {
+          full_name: applicationData.farmerName || 'Ramesh Patil',
+          phone: applicationData.phone || '9876543210',
+          state: applicationData.state || 'Karnataka',
+          district: applicationData.district || 'Belagavi',
+        },
+        created_at: new Date().toISOString(),
+      };
+      MEMORY_APPLICATIONS.unshift(newApp);
       return res.json({
         success: true,
-        data: {
-          id: `app-${Date.now()}`,
-          reference_number: refNumber,
-          application_status: initialStatus,
-          application_data: applicationData,
-        },
+        data: newApp,
       });
     }
 
@@ -201,10 +234,22 @@ export async function updateApplicationStatus(req, res, next) {
     const { status, additionalData } = req.body;
 
     if (!isConfigured || !supabase) {
+      const target = MEMORY_APPLICATIONS.find(a => a.id === id || a.reference_number === id);
+      if (target) {
+        target.application_status = status;
+        target.status = status;
+        target.updated_at = new Date().toISOString();
+        if (additionalData) {
+          target.application_data = {
+            ...(target.application_data || {}),
+            ...additionalData,
+          };
+        }
+      }
       return res.json({
         success: true,
         message: `Application status transitioned to '${status}'.`,
-        data: {
+        data: target || {
           id,
           application_status: status,
           updated_at: new Date().toISOString(),
@@ -335,26 +380,46 @@ export async function submitDemoApplication(req, res, next) {
     if (!isConfigured || !supabase) {
       const now = new Date().toISOString();
       const refNumber = generateReferenceNumber();
+      const submittedApp = {
+        id: id || `app-${Date.now()}`,
+        reference_number: refNumber,
+        scheme_id: schemeId || 'custom-scheme',
+        farmer_id: farmerId || '00000000-0000-0000-0000-000000000001',
+        application_status: 'Demo Submitted',
+        status: 'Demo Submitted',
+        application_data: {
+          ...applicationData,
+          submittedAt: now,
+          submissionMode: 'Voice-Guided Demo Workflow',
+        },
+        government_schemes: {
+          scheme_name: applicationData.schemeName || 'Soil Testing & Nutrient Advisory',
+          category: applicationData.category || 'Plant & Soil Health',
+          department: 'Department of Agriculture & Farmers Welfare',
+        },
+        farmers: {
+          full_name: applicationData.farmerName || applicationData.applicantName || 'Ramesh Patil',
+          phone: applicationData.phone || '9876543210',
+          state: applicationData.state || 'Karnataka',
+          district: applicationData.district || 'Belagavi',
+        },
+        created_at: now,
+      };
+
+      const existingIdx = MEMORY_APPLICATIONS.findIndex(a => a.id === id);
+      if (existingIdx >= 0) {
+        MEMORY_APPLICATIONS[existingIdx] = submittedApp;
+      } else {
+        MEMORY_APPLICATIONS.unshift(submittedApp);
+      }
+
       return res.json({
         success: true,
         message: 'Application demo submission recorded successfully (simulated fallback).',
         referenceNumber: refNumber,
         isDemo: true,
         disclaimer: 'Demo Submission — Not Submitted to Government Portal',
-        data: {
-          id: id || `app-${Date.now()}`,
-          reference_number: refNumber,
-          application_status: 'Demo Submitted',
-          application_data: {
-            ...applicationData,
-            submittedAt: now,
-            submissionMode: 'Voice-Guided Demo Workflow',
-          },
-          government_schemes: {
-            scheme_name: 'Verified Agricultural Scheme',
-            category: 'Direct Benefit',
-          },
-        },
+        data: submittedApp,
       });
     }
 

@@ -1,3 +1,5 @@
+import { saveStoredApplication, updateStoredApplicationStatus } from './applicationStorage.js';
+
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 /**
@@ -155,8 +157,9 @@ export async function fetchApplications(farmerId) {
  * @param {Object} data
  */
 export async function createApplicationDraft(data) {
+  let result;
   try {
-    return await apiRequest('/api/applications', {
+    result = await apiRequest('/api/applications', {
       method: 'POST',
       body: JSON.stringify(data),
     });
@@ -165,7 +168,7 @@ export async function createApplicationDraft(data) {
     const now = new Date();
     const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
     const rand = Math.floor(1000 + Math.random() * 9000);
-    return {
+    result = {
       success: true,
       data: {
         id: data.id || `app-${rand}`,
@@ -176,6 +179,11 @@ export async function createApplicationDraft(data) {
       },
     };
   }
+
+  if (result?.data) {
+    saveStoredApplication(result.data);
+  }
+  return result;
 }
 
 /**
@@ -183,15 +191,16 @@ export async function createApplicationDraft(data) {
  * @param {Object} data
  */
 export async function saveApplicationDraft(data) {
+  let result;
   try {
-    return await apiRequest('/api/applications/save', {
+    result = await apiRequest('/api/applications/save', {
       method: 'POST',
       body: JSON.stringify(data),
     });
   } catch (err) {
     console.warn('saveApplicationDraft network fallback active:', err.message);
     const rand = Math.floor(1000 + Math.random() * 9000);
-    return {
+    result = {
       success: true,
       message: 'Draft application saved successfully.',
       data: {
@@ -203,6 +212,11 @@ export async function saveApplicationDraft(data) {
       },
     };
   }
+
+  if (result?.data) {
+    saveStoredApplication(result.data);
+  }
+  return result;
 }
 
 /**
@@ -210,8 +224,9 @@ export async function saveApplicationDraft(data) {
  * @param {Object} data
  */
 export async function submitDemoApplication(data) {
+  let result;
   try {
-    return await apiRequest('/api/applications/submit-demo', {
+    result = await apiRequest('/api/applications/submit-demo', {
       method: 'POST',
       body: JSON.stringify(data),
     });
@@ -221,7 +236,7 @@ export async function submitDemoApplication(data) {
     const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
     const rand = Math.floor(1000 + Math.random() * 9000);
     const fallbackRef = `KS-SIM-${dateStr}-${rand}`;
-    return {
+    result = {
       success: true,
       message: 'Application demo submission recorded successfully (simulated mode).',
       referenceNumber: fallbackRef,
@@ -236,6 +251,14 @@ export async function submitDemoApplication(data) {
       },
     };
   }
+
+  if (result?.data) {
+    saveStoredApplication({
+      ...result.data,
+      application_status: 'Demo Submitted',
+    });
+  }
+  return result;
 }
 
 /**
@@ -269,10 +292,22 @@ export async function fetchSchemeApplicationSteps(schemeId, farmerId, language =
  * @param {Object} [additionalData]
  */
 export async function updateApplicationStatus(id, status, additionalData = {}) {
-  return apiRequest(`/api/applications/${id}/status`, {
-    method: 'PATCH',
-    body: JSON.stringify({ status, additionalData }),
-  });
+  updateStoredApplicationStatus(id, status);
+  try {
+    return await apiRequest(`/api/applications/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, additionalData }),
+    });
+  } catch (err) {
+    console.warn('updateApplicationStatus network fallback active:', err.message);
+    return {
+      success: true,
+      data: {
+        id,
+        application_status: status,
+      },
+    };
+  }
 }
 
 /**
