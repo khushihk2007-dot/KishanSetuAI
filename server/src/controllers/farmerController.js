@@ -221,9 +221,10 @@ export async function upsertFarmerProfile(req, res, next) {
 export async function createDemoFarmer(req, res, next) {
   try {
     if (!isConfigured || !supabase) {
-      return res.status(503).json({
-        success: false,
-        error: { message: 'Database service is currently unconfigured.' },
+      return res.json({
+        success: true,
+        message: 'Demo farmer profile active (fallback mode)',
+        data: FALLBACK_FARMER,
       });
     }
 

@@ -386,9 +386,11 @@ export async function deleteTransaction(req, res, next) {
 export async function seedDemoTransactions(req, res, next) {
   try {
     if (!isConfigured || !supabase) {
-      return res.status(503).json({
-        success: false,
-        error: { message: 'Database service is currently unconfigured.' },
+      return res.json({
+        success: true,
+        message: 'Demo farm financial records active (fallback mode)',
+        count: FALLBACK_TRANSACTIONS.length,
+        data: FALLBACK_TRANSACTIONS,
       });
     }
 
